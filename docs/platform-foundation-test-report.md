@@ -8,7 +8,7 @@ Executed against real MySQL (`loyalty_engine_test`) with no mocked databases and
 | --- | --- | --- |
 | `npm run typecheck` | Pass | Strict TypeScript check (`tsc --noEmit`) |
 | `npm run lint` | Pass | ESLint across `apps` and `tests` (0 errors, 0 warnings) |
-| `npm test` | Pass | **25/25** unit tests across **11** suites (0 failed, 0 skipped) |
+| `npm test` | Pass | **26/26** unit tests across **11** suites (0 failed, 0 skipped) |
 | `npm run test:db --workspace apps/backend` | Pass | **10/10** MySQL integration blocks covering **46/46** scenarios (A01–G06 + Health/Errors) |
 | `npm run build` | Pass | Production TypeScript compilation (`tsc -p tsconfig.json`) |
 
@@ -34,6 +34,8 @@ Executed against real MySQL (`loyalty_engine_test`) with no mocked databases and
    - Standardized unmatched route 404 responses from `"Not found"` to `"NOT_FOUND"`.
 3. **20-request concurrency resilience (`apps/backend/src/modules/engine/customers/customers.repository.ts`)**:
    - Raised concurrent upsert retry limit to 10 attempts for `P2002`/`P2034` and verified with 20 simultaneous `identify` calls against MySQL.
+4. **API Key hardening & scope centralization (`api-keys.crypto.ts`, `api-keys.service.ts`, `apps/backend/src/lib/api-key-scopes.ts`)**:
+   - Simplified key format to `<identifier>_<secret>` (`8 hex` + `_` + `256-bit` `crypto.randomBytes(32)` base64url secret), removed `loy_live_`/`loy_test_` and `mode`, added `P2002` collision retry (`retryOnKeyIdentifierCollision`), and centralized all `API_KEY_SCOPE` constants across routes, middleware, validation, Swagger, and tests.
 
 ## 4. Remaining Manual Step
 

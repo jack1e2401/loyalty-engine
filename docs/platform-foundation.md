@@ -15,6 +15,7 @@ The foundation strictly uses **5 Prisma models** and **1 enum** (`AccountStatus`
    - Represents a B2B tenant. Deactivating (`isActive = false`) blocks all Owner/Staff JWTs, logins, refreshes, and S2S API keys immediately without altering individual Staff statuses or revoked API keys.
 4. **`MerchantApiKey`** (`id`, `merchantId`, `name`, `keyPrefix @unique`, `hashedSecret`, `scopes`, `lastUsedAt?`, `expiresAt?`, `revokedAt?`, `createdById?`)
    - Server-to-server keys use the clean `<identifier>_<secret>` format (`<8hex>_<43char-base64url>`, 256-bit `crypto.randomBytes(32)` secret with automatic identifier collision retry). The plaintext key is returned **once** on creation and stored only via `keyPrefix` (`identifier`) + SHA-256 `hashedSecret` (with `API_KEY_PEPPER`).
+   - Valid scope constants are centralized in `apps/backend/src/lib/api-key-scopes.ts` (`API_KEY_SCOPE` / `API_KEY_SCOPES`): active Phase 1 scopes are `customers:read` and `customers:write`; reserved scopes for Phase 2+ are `transactions:read`, `transactions:earn`, `transactions:reverse`, `vouchers:read`, `vouchers:write`, `vouchers:consume`, and `events:write`.
 5. **`Customer`** (`id`, `merchantId`, `externalCustomerId`, `email?`, `phone?`, `displayName?`, `metadata?`)
    - Represents an external tenant customer. `@@unique([merchantId, externalCustomerId])` enforces tenant-scoped external identity; `email` and `phone` are optional, non-unique attributes with composite indexes `(merchantId, email)` and `(merchantId, phone)`.
 
