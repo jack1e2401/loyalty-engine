@@ -1,0 +1,24 @@
+import type { RequestHandler } from "express";
+import { readRouteId } from "../../../lib/request-params.js";
+import { apiKeysService } from "./api-keys.service.js";
+import { readCreateApiKeyInput } from "./api-keys.validation.js";
+
+export const listApiKeys: RequestHandler = async (_request, response) => {
+  const merchantId = response.locals.user.merchantId!;
+  const apiKeys = await apiKeysService.listKeys(merchantId);
+  response.json({ apiKeys });
+};
+
+export const createApiKey: RequestHandler = async (request, response) => {
+  const user = response.locals.user;
+  const input = readCreateApiKeyInput(request.body);
+  const result = await apiKeysService.createKey(user.merchantId!, user.id, input);
+  response.status(201).json(result);
+};
+
+export const revokeApiKey: RequestHandler = async (request, response) => {
+  const merchantId = response.locals.user.merchantId!;
+  const keyId = readRouteId(request.params.id);
+  const apiKey = await apiKeysService.revokeKey(merchantId, keyId);
+  response.json({ apiKey });
+};

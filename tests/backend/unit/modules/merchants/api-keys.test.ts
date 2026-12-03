@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { HttpError } from "../../../../../apps/backend/src/lib/http-error.js";
+import {
+  generateApiKeyPair,
+  hashApiKeySecret,
+  parseApiKey,
+  sanitizeApiKeyScopes,
+  verifyApiKeySecret,
+} from "../../../../../apps/backend/src/modules/merchants/api-keys/api-keys.crypto.js";
+import { readCreateApiKeyInput } from "../../../../../apps/backend/src/modules/merchants/api-keys/api-keys.validation.js";
+
+describe("merchant API keys", () => {
+  it("generates parseable keys and verifies secrets with constant-time hash comparison", () => {
+    const pair = generateApiKeyPair("live");
+    assert.match(pair.keyPrefix, /^loy_live_[a-f0-9]{8}$/);
+
+    const parsed = parseApiKey(pair.plaintextKey);
+    assert.deepEqual(parsed, { keyPrefix: pair.keyPrefix, secret: pair.secret });
+
+    const pepper = "server-pepper-value";
+    const digest = hashApiKeySecret(pair.secret, pepper);
+    assert.equal(digest.length, 64);
+    assert.equal(verifyApiKeySecret(pair.secret, digest, pepper), true);
+    assert.equal(verifyApiKeySecret(`${pair.secret}x`, digest, pepper), false);
+    assert.equal(verifyApiKeySecret(pair.secret, digest, "wrong-pepper"), false);
+  });
+
+  it("rejects malformed keys and filters invalid scopes", () => {
+    assert.equal(parseApiKey("not-a-key"), null);
+    assert.equal(parseApiKey("loy_live_12345678_short"), null);
+    assert.deepEqual(sanitizeApiKeyScopes(["members:read", "bogus:scope", "members:read"]), ["members:read"]);
+  });
+
+  it("validates create API key payloads", () => {
+    const futureIso = new Date(Date.now() + 86_400_000).toISOString();
+    const input = readCreateApiKeyInput({
+      name: "  POS Server  ",
+      scopes: ["members:write", "members:read", "members:write"],
+      expiresAt: futureIso,
+    });
+
+    assert.equal(input.name, "POS Server");
+    assert.deepEqual(input.scopes, ["members:write", "members:read"]);
+    assert.ok(input.expiresAt instanceof Date);
+
+    assert.throws(
+      () => readCreateApiKeyInput({ name: "Bad", scopes: [] }),
+      (err) => err instanceof HttpError && err.statusCode === 400,
+    );
+
+    assert.throws(
+      () => readCreateApiKeyInput({ name: "Bad", scopes: ["invalid:scope"] }),
+      (err) => err instanceof HttpError && err.statusCode === 400,
+    );
+
+    assert.throws(
+      () => readCreateApiKeyInput({ name: "Bad", scopes: ["members:read"], expiresAt: "2020-01-01T00:00:00Z" }),
+      (err) => err instanceof HttpError && err.statusCode === 400,
+    );
+  });
+});

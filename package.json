@@ -1,0 +1,24 @@
+{
+  "name": "loyalty-engine",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/backend"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace apps/backend",
+    "build": "npm run build --workspaces",
+    "lint": "eslint apps tests",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspace apps/backend",
+    "test:db": "npm run test:db --workspace apps/backend"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "typescript-eslint": "^8.74.0"
+  }
+}

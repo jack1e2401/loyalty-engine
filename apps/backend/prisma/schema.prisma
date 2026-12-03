@@ -1,0 +1,101 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model User {
+  id              Int              @id @default(autoincrement())
+  email           String           @unique @db.VarChar(191)
+  phone           String?          @unique @db.VarChar(40)
+  passwordHash    String           @db.VarChar(255)
+  name            String?          @db.VarChar(191)
+  merchantId      Int?
+  isOwner         Boolean          @default(false)
+  accountStatus   AccountStatus    @default(ACTIVE)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  merchant        Merchant?        @relation("MerchantOwner")
+  staffMerchant   Merchant?        @relation("MerchantStaff", fields: [merchantId], references: [id], onDelete: SetNull)
+  refreshSessions RefreshSession[]
+  createdApiKeys  MerchantApiKey[] @relation("ApiKeyCreator")
+
+  @@index([merchantId])
+}
+
+model RefreshSession {
+  id           Int             @id @default(autoincrement())
+  userId       Int
+  familyId     String          @db.Char(36)
+  tokenHash    String          @unique @db.Char(64)
+  createdAt    DateTime        @default(now())
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById Int?            @unique
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replacedBy   RefreshSession? @relation("RefreshSessionRotation", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces     RefreshSession? @relation("RefreshSessionRotation")
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([familyId, revokedAt])
+}
+
+model Merchant {
+  id           Int                  @id @default(autoincrement())
+  ownerId      Int                  @unique
+  name         String               @db.VarChar(191)
+  slug         String               @unique @db.VarChar(191)
+  isActive     Boolean              @default(true)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  owner        User                 @relation("MerchantOwner", fields: [ownerId], references: [id])
+  staffMembers User[]               @relation("MerchantStaff")
+  apiKeys      MerchantApiKey[]
+  memberships  MerchantMembership[]
+}
+
+model MerchantApiKey {
+  id           Int       @id @default(autoincrement())
+  merchantId   Int
+  name         String    @db.VarChar(100)
+  keyPrefix    String    @unique @db.VarChar(32)
+  hashedSecret String    @db.Char(64)
+  scopes       Json
+  lastUsedAt   DateTime?
+  expiresAt    DateTime?
+  revokedAt    DateTime?
+  createdById  Int?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  merchant     Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  createdBy    User?     @relation("ApiKeyCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([merchantId, revokedAt])
+  @@index([createdById])
+}
+
+model MerchantMembership {
+  id          Int      @id @default(autoincrement())
+  merchantId  Int
+  email       String   @db.VarChar(191)
+  phone       String?  @db.VarChar(40)
+  displayName String?  @db.VarChar(191)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  merchant    Merchant @relation(fields: [merchantId], references: [id])
+
+  @@unique([merchantId, email])
+  @@unique([merchantId, phone])
+  @@index([merchantId])
+}
