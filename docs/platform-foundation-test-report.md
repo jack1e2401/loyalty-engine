@@ -35,8 +35,9 @@ Executed against real MySQL (`loyalty_engine_test`) with no mocked databases and
 3. **20-request concurrency resilience (`apps/backend/src/modules/engine/customers/customers.repository.ts`)**:
    - Raised concurrent upsert retry limit to 10 attempts for `P2002`/`P2034` and verified with 20 simultaneous `identify` calls against MySQL.
 4. **API Key hardening & scope centralization (`api-keys.crypto.ts`, `api-keys.service.ts`, `apps/backend/src/lib/api-key-scopes.ts`)**:
-   - Simplified key format to `<identifier>_<secret>` (`8 hex` + `_` + `256-bit` `crypto.randomBytes(32)` base64url secret), removed `loy_live_`/`loy_test_` and `mode`, added `P2002` collision retry (`retryOnKeyIdentifierCollision`), and centralized all `API_KEY_SCOPE` constants across routes, middleware, validation, Swagger, and tests.
+   - Simplified key format to `<identifier>_<secret>` (`16 hex` 64-bit `crypto.randomBytes(8)` identifier + `_` + `256-bit` `crypto.randomBytes(32)` base64url secret), removed `loy_live_`/`loy_test_` and `mode`, added `P2002` collision retry (`retryOnKeyIdentifierCollision`), and centralized all `API_KEY_SCOPE` constants across routes, middleware, validation, Swagger, and tests.
 
-## 4. Remaining Manual Step
+## 4. Manual Acceptance & Phase Sign-Off
 
-- Run the Postman suite (`postman/platform-foundation.collection.json` + `postman/local.environment.json`) against the local dev server (`npm run dev`) to complete interactive stakeholder sign-off before Phase 2 (Loyalty Program).
+- **Interactive Postman Suite (`postman/platform-foundation.collection.json` + `postman/local.environment.json`)**: Executed folders `01` through `09` against the local dev server (`npm run dev` + MySQL `loyalty_engine`) and verified cleanly.
+- **Status**: **Platform Foundation (Phase 1) Signed Off** — ready to design and implement **Phase 2: Loyalty Program**.

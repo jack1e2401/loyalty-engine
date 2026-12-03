@@ -147,7 +147,7 @@ export const swaggerComponents = {
       properties: {
         id: { type: "integer", example: 1 },
         name: { type: "string", example: "POS Server" },
-        keyPrefix: { type: "string", example: "a1b2c3d4" },
+        keyPrefix: { type: "string", example: "a1b2c3d4e5f60708" },
         scopes: {
           type: "array",
           items: { $ref: "#/components/schemas/ApiKeyScope" },

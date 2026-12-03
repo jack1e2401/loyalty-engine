@@ -18,7 +18,7 @@ describe("merchant API keys", () => {
 
   it("generates parseable identifier_secret keys and verifies 256-bit secrets with constant-time comparison", () => {
     const pair = generateApiKeyPair();
-    assert.match(pair.identifier, /^[a-f0-9]{8}$/);
+    assert.match(pair.identifier, /^[a-f0-9]{16}$/);
     assert.equal(pair.secret.length, 43);
 
     const parsed = parseApiKey(pair.plaintextKey);
@@ -34,8 +34,9 @@ describe("merchant API keys", () => {
 
   it("retries P2002 identifier collisions and rejects malformed keys or invalid scopes", async () => {
     assert.equal(parseApiKey("not-a-key"), null);
-    assert.equal(parseApiKey("loy_live_12345678_short"), null);
-    assert.equal(parseApiKey("12345678_short"), null);
+    assert.equal(parseApiKey("loy_live_1234567890abcdef_short"), null);
+    assert.equal(parseApiKey(`12345678_${"a".repeat(43)}`), null);
+    assert.equal(parseApiKey("1234567890abcdef_short"), null);
     assert.deepEqual(sanitizeApiKeyScopes([API_KEY_SCOPE.CUSTOMERS_READ, "bogus:scope", API_KEY_SCOPE.CUSTOMERS_READ]), [
       API_KEY_SCOPE.CUSTOMERS_READ,
     ]);

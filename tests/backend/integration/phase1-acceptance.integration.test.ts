@@ -429,7 +429,7 @@ describe("Phase 1 Platform Foundation MySQL Acceptance Suite (A01-G06)", () => {
       API_KEY_SCOPE.CUSTOMERS_READ,
       API_KEY_SCOPE.CUSTOMERS_WRITE,
     ]);
-    assert.match(writeKey.plaintextKey, /^[a-f0-9]{8}_[A-Za-z0-9_-]{43}$/);
+    assert.match(writeKey.plaintextKey, /^[a-f0-9]{16}_[A-Za-z0-9_-]{43}$/);
     assert.ok(writeKey.plaintextKey.startsWith(`${writeKey.apiKey.keyPrefix}_`));
 
     // D02: Owner lists keys with pagination, without plaintextKey or hashedSecret

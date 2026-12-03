@@ -69,7 +69,7 @@ export const merchantApiKeyPaths = {
                 required: ["apiKey", "plaintextKey"],
                 properties: {
                   apiKey: { $ref: "#/components/schemas/ApiKeySummary" },
-                  plaintextKey: { type: "string", example: "a1b2c3d4_..." },
+                  plaintextKey: { type: "string", example: "a1b2c3d4e5f60708_..." },
                 },
               },
             },

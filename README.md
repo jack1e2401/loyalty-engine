@@ -56,7 +56,12 @@ Import both files from `postman/`:
 - `postman/platform-foundation.collection.json`
 - `postman/local.environment.json`
 
-Update `adminKey` in the imported environment to match `ADMIN_API_KEY` in `apps/backend/.env`, then run folders `01` through `09` sequentially (or via Collection Runner).
+Update `adminKey` in the imported environment to match `ADMIN_API_KEY` in `apps/backend/.env` (keep collection-level **Authorization** set to `No Auth`, as headers are managed per request), then run folders `01` through `09` sequentially (or via Collection Runner).
+
+To re-run the collection cleanly from scratch, reset the dev database first:
+```bash
+npm exec --workspace apps/backend -- prisma db push --config prisma7.config.ts --force-reset
+```
 
 ## Documentation
 

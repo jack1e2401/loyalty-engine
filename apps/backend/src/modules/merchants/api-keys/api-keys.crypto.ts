@@ -6,7 +6,8 @@ export function generateApiKeyPair(): {
   secret: string;
   plaintextKey: string;
 } {
-  const identifier = randomBytes(4).toString("hex");
+  // 8 random bytes = 64-bit identifier (16 hex chars) to keep collision probability negligible
+  const identifier = randomBytes(8).toString("hex");
   // 32 random bytes = 256-bit CSPRNG secret (43 base64url chars)
   const secret = randomBytes(32).toString("base64url");
   return {
@@ -18,7 +19,7 @@ export function generateApiKeyPair(): {
 
 export function parseApiKey(rawKey: string): { identifier: string; secret: string } | null {
   const trimmed = rawKey.trim();
-  const match = /^([a-f0-9]{8})_([A-Za-z0-9_-]{32,128})$/.exec(trimmed);
+  const match = /^([a-f0-9]{16})_([A-Za-z0-9_-]{32,128})$/.exec(trimmed);
   if (!match?.[1] || !match[2]) return null;
   return {
     identifier: match[1],

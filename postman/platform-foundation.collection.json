@@ -653,6 +653,7 @@
                 "exec": [
                   "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
                   "const body = pm.response.json();",
+                  "pm.test('Key uses 16-hex identifier_secret format', () => pm.expect(body.plaintextKey).to.match(/^[a-f0-9]{16}_[A-Za-z0-9_-]{43}$/));",
                   "pm.environment.set('apiKeyAId', String(body.apiKey.id));",
                   "pm.environment.set('apiKeyA', body.plaintextKey);"
                 ]
