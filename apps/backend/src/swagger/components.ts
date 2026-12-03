@@ -1,4 +1,4 @@
-import { API_KEY_SCOPES } from "../modules/merchants/api-keys/api-keys.crypto.js";
+import { API_KEY_SCOPES } from "../lib/api-key-scopes.js";
 
 export function errorResponse(description: string, exampleCode: string) {
   return {

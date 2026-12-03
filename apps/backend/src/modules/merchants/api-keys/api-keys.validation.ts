@@ -1,6 +1,6 @@
+import { isValidApiKeyScope, type ApiKeyScope } from "../../../lib/api-key-scopes.js";
 import { HttpError } from "../../../lib/http-error.js";
 import { readObject } from "../../../lib/request-params.js";
-import { isValidApiKeyScope, type ApiKeyScope } from "./api-keys.crypto.js";
 
 export interface CreateApiKeyInput {
   name: string;

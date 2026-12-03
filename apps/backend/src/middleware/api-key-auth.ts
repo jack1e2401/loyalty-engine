@@ -1,11 +1,10 @@
 import type { Request, RequestHandler } from "express";
 import { env } from "../config/env.js";
+import { sanitizeApiKeyScopes, type ApiKeyScope } from "../lib/api-key-scopes.js";
 import { HttpError } from "../lib/http-error.js";
 import {
   parseApiKey,
-  sanitizeApiKeyScopes,
   verifyApiKeySecret,
-  type ApiKeyScope,
 } from "../modules/merchants/api-keys/api-keys.crypto.js";
 import { apiKeysRepository } from "../modules/merchants/api-keys/api-keys.repository.js";
 

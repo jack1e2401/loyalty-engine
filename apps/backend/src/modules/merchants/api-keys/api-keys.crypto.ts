@@ -1,35 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { getUniqueConstraintTarget } from "../../../lib/request-params.js";
 
-export const API_KEY_SCOPES = [
-  "customers:read",
-  "customers:write",
-  "transactions:read",
-  "transactions:earn",
-  "transactions:reverse",
-  "vouchers:read",
-  "vouchers:write",
-  "vouchers:consume",
-  "events:write",
-] as const;
-
-export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
-
-const scopeSet = new Set<string>(API_KEY_SCOPES);
-
-export function isValidApiKeyScope(value: unknown): value is ApiKeyScope {
-  return typeof value === "string" && scopeSet.has(value);
-}
-
-export function sanitizeApiKeyScopes(input: unknown): ApiKeyScope[] {
-  if (!Array.isArray(input)) return [];
-  const unique = new Set<ApiKeyScope>();
-  for (const item of input) {
-    if (isValidApiKeyScope(item)) unique.add(item);
-  }
-  return Array.from(unique);
-}
-
 export function generateApiKeyPair(): {
   identifier: string;
   secret: string;

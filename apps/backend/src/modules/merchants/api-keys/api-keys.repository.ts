@@ -1,6 +1,6 @@
+import { sanitizeApiKeyScopes, type ApiKeyScope } from "../../../lib/api-key-scopes.js";
 import { buildPaginationMeta, type PaginationMeta, type PaginationParams } from "../../../lib/pagination.js";
 import { prisma } from "../../../lib/prisma.js";
-import { sanitizeApiKeyScopes, type ApiKeyScope } from "./api-keys.crypto.js";
 
 export interface ApiKeySummaryDto {
   id: number;

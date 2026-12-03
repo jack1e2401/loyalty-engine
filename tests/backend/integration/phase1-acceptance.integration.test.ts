@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
+import { API_KEY_SCOPE, type ApiKeyScope } from "../../../apps/backend/src/lib/api-key-scopes.js";
 import {
   apiRequest,
   extractRefreshCookiePair,
@@ -86,7 +87,7 @@ describe("Phase 1 Platform Foundation MySQL Acceptance Suite (A01-G06)", () => {
     };
   }
 
-  async function createApiKey(ownerToken: string, name: string, scopes: string[], expiresAt?: string) {
+  async function createApiKey(ownerToken: string, name: string, scopes: ApiKeyScope[], expiresAt?: string) {
     const res = await apiRequest<{
       apiKey: { id: number; name: string; keyPrefix: string; scopes: string[]; revokedAt: string | null };
       plaintextKey: string;
@@ -423,8 +424,11 @@ describe("Phase 1 Platform Foundation MySQL Acceptance Suite (A01-G06)", () => {
     const staff = await loginPortal("staff@k.vn", "StaffPassword123!");
 
     // D01: Owner creates keys
-    const readOnlyKey = await createApiKey(owner.accessToken, "Read Key", ["customers:read"]);
-    const writeKey = await createApiKey(owner.accessToken, "Write Key", ["customers:read", "customers:write"]);
+    const readOnlyKey = await createApiKey(owner.accessToken, "Read Key", [API_KEY_SCOPE.CUSTOMERS_READ]);
+    const writeKey = await createApiKey(owner.accessToken, "Write Key", [
+      API_KEY_SCOPE.CUSTOMERS_READ,
+      API_KEY_SCOPE.CUSTOMERS_WRITE,
+    ]);
     assert.match(writeKey.plaintextKey, /^[a-f0-9]{8}_[A-Za-z0-9_-]{43}$/);
     assert.ok(writeKey.plaintextKey.startsWith(`${writeKey.apiKey.keyPrefix}_`));
 
@@ -453,7 +457,7 @@ describe("Phase 1 Platform Foundation MySQL Acceptance Suite (A01-G06)", () => {
     const staffPost = await apiRequest(ctx.baseUrl, "/api/merchant/api-keys", {
       method: "POST",
       headers: { authorization: `Bearer ${staff.accessToken}` },
-      body: { name: "Sneaky", scopes: ["customers:read"] },
+      body: { name: "Sneaky", scopes: [API_KEY_SCOPE.CUSTOMERS_READ] },
     });
     assert.equal(staffPost.status, 403);
     assert.equal(staffPost.body?.error, "OWNER_REQUIRED");
@@ -520,7 +524,7 @@ describe("Phase 1 Platform Foundation MySQL Acceptance Suite (A01-G06)", () => {
   it("E01-E07. Customer Synchronization: identify upsert, optional email/phone, validation, partial update, and search/pagination", async () => {
     await provisionMerchant({ email: "owner@mako.vn", merchantName: "MAKO", merchantSlug: "mako" });
     const owner = await loginPortal("owner@mako.vn", "OwnerPassword123!");
-    const key = await createApiKey(owner.accessToken, "iPOS", ["customers:read", "customers:write"]);
+    const key = await createApiKey(owner.accessToken, "iPOS", [API_KEY_SCOPE.CUSTOMERS_READ, API_KEY_SCOPE.CUSTOMERS_WRITE]);
 
     // E04: Missing externalCustomerId rejected
     const missingExt = await apiRequest(ctx.baseUrl, "/api/engine/v1/customers/identify", {
@@ -656,7 +660,7 @@ describe("Phase 1 Platform Foundation MySQL Acceptance Suite (A01-G06)", () => {
       merchantSlug: "race-shop",
     });
     const owner = await loginPortal("owner@race.vn", "OwnerPassword123!");
-    const key = await createApiKey(owner.accessToken, "Concurrent Key", ["customers:read", "customers:write"]);
+    const key = await createApiKey(owner.accessToken, "Concurrent Key", [API_KEY_SCOPE.CUSTOMERS_READ, API_KEY_SCOPE.CUSTOMERS_WRITE]);
 
     const results = await Promise.all(
       Array.from({ length: 20 }, (_, index) =>
@@ -696,8 +700,8 @@ describe("Phase 1 Platform Foundation MySQL Acceptance Suite (A01-G06)", () => {
     const ownerA = await loginPortal("owner@a.vn", "OwnerPassword123!");
     const ownerB = await loginPortal("owner@b.vn", "OwnerPassword123!");
 
-    const keyA = await createApiKey(ownerA.accessToken, "Key A", ["customers:read", "customers:write"]);
-    const keyB = await createApiKey(ownerB.accessToken, "Key B", ["customers:read", "customers:write"]);
+    const keyA = await createApiKey(ownerA.accessToken, "Key A", [API_KEY_SCOPE.CUSTOMERS_READ, API_KEY_SCOPE.CUSTOMERS_WRITE]);
+    const keyB = await createApiKey(ownerB.accessToken, "Key B", [API_KEY_SCOPE.CUSTOMERS_READ, API_KEY_SCOPE.CUSTOMERS_WRITE]);
 
     const staffBRes = await apiRequest<{ user: { id: number; accountStatus: string } }>(
       ctx.baseUrl,
@@ -809,13 +813,13 @@ describe("Phase 1 Platform Foundation MySQL Acceptance Suite (A01-G06)", () => {
       body: { accountStatus: "SUSPENDED" },
     });
 
-    const activeKeyA = await createApiKey(ownerA.accessToken, "Active Key A", ["customers:read", "customers:write"]);
-    const revokedKeyA = await createApiKey(ownerA.accessToken, "Revoked Key A", ["customers:read"]);
+    const activeKeyA = await createApiKey(ownerA.accessToken, "Active Key A", [API_KEY_SCOPE.CUSTOMERS_READ, API_KEY_SCOPE.CUSTOMERS_WRITE]);
+    const revokedKeyA = await createApiKey(ownerA.accessToken, "Revoked Key A", [API_KEY_SCOPE.CUSTOMERS_READ]);
     await apiRequest(ctx.baseUrl, `/api/merchant/api-keys/${revokedKeyA.apiKey.id}`, {
       method: "DELETE",
       headers: { authorization: `Bearer ${ownerA.accessToken}` },
     });
-    const activeKeyB = await createApiKey(ownerB.accessToken, "Active Key B", ["customers:read"]);
+    const activeKeyB = await createApiKey(ownerB.accessToken, "Active Key B", [API_KEY_SCOPE.CUSTOMERS_READ]);
 
     // Create customer before suspending Merchant A
     await apiRequest(ctx.baseUrl, "/api/engine/v1/customers/identify", {

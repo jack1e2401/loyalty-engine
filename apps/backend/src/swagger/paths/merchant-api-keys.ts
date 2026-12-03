@@ -1,3 +1,4 @@
+import { API_KEY_SCOPE } from "../../lib/api-key-scopes.js";
 import { errorResponse, paginationQueryParameters } from "../components.js";
 
 const portalSecurity = [{ BearerAuth: [] }];
@@ -50,7 +51,7 @@ export const merchantApiKeyPaths = {
                   type: "array",
                   minItems: 1,
                   items: { $ref: "#/components/schemas/ApiKeyScope" },
-                  example: ["customers:read", "customers:write"],
+                  example: [API_KEY_SCOPE.CUSTOMERS_READ, API_KEY_SCOPE.CUSTOMERS_WRITE],
                 },
                 expiresAt: { type: "string", format: "date-time", nullable: true },
               },

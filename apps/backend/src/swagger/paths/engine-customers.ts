@@ -1,3 +1,4 @@
+import { API_KEY_SCOPE } from "../../lib/api-key-scopes.js";
 import { errorResponse, paginationQueryParameters } from "../components.js";
 
 const engineSecurity = [{ XApiKeyAuth: [] }, { ApiKeyBearerAuth: [] }];
@@ -7,8 +8,7 @@ export const engineCustomerPaths = {
     post: {
       tags: ["Engine Customers"],
       summary: "Upsert a customer within the merchant by externalCustomerId",
-      description:
-        "Idempotent upsert by (merchantId, externalCustomerId). Omitted optional fields do not overwrite existing values. Requires API key scope `customers:write`.",
+      description: `Idempotent upsert by (merchantId, externalCustomerId). Omitted optional fields do not overwrite existing values. Requires API key scope \`${API_KEY_SCOPE.CUSTOMERS_WRITE}\`.`,
       security: engineSecurity,
       requestBody: {
         required: true,
@@ -61,7 +61,7 @@ export const engineCustomerPaths = {
         },
         400: errorResponse("Invalid input", "INVALID_INPUT"),
         401: errorResponse("Missing, invalid, revoked, or expired API key", "INVALID_API_KEY"),
-        403: errorResponse("Missing scope customers:write or inactive merchant", "INSUFFICIENT_SCOPE"),
+        403: errorResponse(`Missing scope ${API_KEY_SCOPE.CUSTOMERS_WRITE} or inactive merchant`, "INSUFFICIENT_SCOPE"),
       },
     },
   },
@@ -69,7 +69,7 @@ export const engineCustomerPaths = {
     get: {
       tags: ["Engine Customers"],
       summary: "List or filter merchant customers by externalCustomerId, email, or phone",
-      description: "Requires API key scope `customers:read`.",
+      description: `Requires API key scope \`${API_KEY_SCOPE.CUSTOMERS_READ}\`.`,
       security: engineSecurity,
       parameters: [
         { name: "externalCustomerId", in: "query", required: false, schema: { type: "string" } },
@@ -106,7 +106,7 @@ export const engineCustomerPaths = {
     get: {
       tags: ["Engine Customers"],
       summary: "Get a merchant customer by ID",
-      description: "Requires API key scope `customers:read`.",
+      description: `Requires API key scope \`${API_KEY_SCOPE.CUSTOMERS_READ}\`.`,
       security: engineSecurity,
       parameters: [
         { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
