@@ -14,7 +14,7 @@ The foundation strictly uses **5 Prisma models** and **1 enum** (`AccountStatus`
 3. **`Merchant`** (`id`, `ownerId @unique`, `name`, `slug @unique`, `isActive`)
    - Represents a B2B tenant. Deactivating (`isActive = false`) blocks all Owner/Staff JWTs, logins, refreshes, and S2S API keys immediately without altering individual Staff statuses or revoked API keys.
 4. **`MerchantApiKey`** (`id`, `merchantId`, `name`, `keyPrefix @unique`, `hashedSecret`, `scopes`, `lastUsedAt?`, `expiresAt?`, `revokedAt?`, `createdById?`)
-   - Server-to-server keys formatted as `loy_live_<8hex>_<48hex>`. Plaintext secret is returned **once** on creation and stored as SHA-256 HMAC/digest using optional `API_KEY_PEPPER`.
+   - Server-to-server keys use the clean `<identifier>_<secret>` format (`<8hex>_<43char-base64url>`, 256-bit `crypto.randomBytes(32)` secret with automatic identifier collision retry). The plaintext key is returned **once** on creation and stored only via `keyPrefix` (`identifier`) + SHA-256 `hashedSecret` (with `API_KEY_PEPPER`).
 5. **`Customer`** (`id`, `merchantId`, `externalCustomerId`, `email?`, `phone?`, `displayName?`, `metadata?`)
    - Represents an external tenant customer. `@@unique([merchantId, externalCustomerId])` enforces tenant-scoped external identity; `email` and `phone` are optional, non-unique attributes with composite indexes `(merchantId, email)` and `(merchantId, phone)`.
 
@@ -24,14 +24,14 @@ The foundation strictly uses **5 Prisma models** and **1 enum** (`AccountStatus`
 | --- | --- | --- | --- |
 | Platform Admin | Static secret | `X-Admin-Key: <ADMIN_API_KEY>` | Constant-time SHA-256 verification |
 | Merchant Portal (Owner & Staff) | JWT Access Token + Refresh Cookie | `Authorization: Bearer <jwt>` + `Cookie: loyalty_engine_refresh=...` | Owner-only routes enforced via `requireOwner()` |
-| External Server Integrations | Merchant API Key + Scopes | `X-Api-Key: loy_live_...` or `Authorization: Bearer loy_live_...` | Current scopes: `customers:read`, `customers:write` |
+| External Server Integrations | Merchant API Key + Scopes | `X-Api-Key: <identifier_secret>` or `Authorization: Bearer <identifier_secret>` | Current scopes: `customers:read`, `customers:write` |
 
 ### HTTP Headers & Token Delivery
 
 1. **Request Headers Accepted by the Backend**:
    - `X-Admin-Key`: Platform admin key (`ADMIN_API_KEY`) for `/api/admin/merchants/*`.
    - `Authorization: Bearer <accessToken>`: Portal JWT for `/api/auth/me` and `/api/merchant/*`.
-   - `X-Api-Key: loy_live_...` (or `Authorization: Bearer loy_live_...`): Merchant S2S API key for `/api/engine/v1/customers/*`.
+   - `X-Api-Key: <identifier_secret>` (or `Authorization: Bearer <identifier_secret>`): Merchant S2S API key for `/api/engine/v1/customers/*`.
    - `Cookie: loyalty_engine_refresh=<token>`: Refresh token cookie sent automatically by browser/Postman on `POST /api/auth/refresh` and `POST /api/auth/logout`.
    - `Origin` *(optional browser CSRF protection)*: Checked on `POST /api/auth/login`, `/api/auth/refresh`, and `/api/auth/logout`; if present and different from `FRONTEND_ORIGIN`, rejected with `403 ORIGIN_NOT_ALLOWED`.
    - `Content-Type: application/json`: Required on JSON request bodies.

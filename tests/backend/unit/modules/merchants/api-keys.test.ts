@@ -5,18 +5,20 @@ import {
   generateApiKeyPair,
   hashApiKeySecret,
   parseApiKey,
+  retryOnKeyIdentifierCollision,
   sanitizeApiKeyScopes,
   verifyApiKeySecret,
 } from "../../../../../apps/backend/src/modules/merchants/api-keys/api-keys.crypto.js";
 import { readCreateApiKeyInput } from "../../../../../apps/backend/src/modules/merchants/api-keys/api-keys.validation.js";
 
 describe("merchant API keys", () => {
-  it("generates parseable keys and verifies secrets with constant-time hash comparison", () => {
-    const pair = generateApiKeyPair("live");
-    assert.match(pair.keyPrefix, /^loy_live_[a-f0-9]{8}$/);
+  it("generates parseable identifier_secret keys and verifies 256-bit secrets with constant-time comparison", () => {
+    const pair = generateApiKeyPair();
+    assert.match(pair.identifier, /^[a-f0-9]{8}$/);
+    assert.equal(pair.secret.length, 43);
 
     const parsed = parseApiKey(pair.plaintextKey);
-    assert.deepEqual(parsed, { keyPrefix: pair.keyPrefix, secret: pair.secret });
+    assert.deepEqual(parsed, { identifier: pair.identifier, secret: pair.secret });
 
     const pepper = "server-pepper-value";
     const digest = hashApiKeySecret(pair.secret, pepper);
@@ -26,10 +28,25 @@ describe("merchant API keys", () => {
     assert.equal(verifyApiKeySecret(pair.secret, digest, "wrong-pepper"), false);
   });
 
-  it("rejects malformed keys and filters invalid scopes", () => {
+  it("retries P2002 identifier collisions and rejects malformed keys or invalid scopes", async () => {
     assert.equal(parseApiKey("not-a-key"), null);
     assert.equal(parseApiKey("loy_live_12345678_short"), null);
+    assert.equal(parseApiKey("12345678_short"), null);
     assert.deepEqual(sanitizeApiKeyScopes(["customers:read", "bogus:scope", "customers:read"]), ["customers:read"]);
+
+    let attempts = 0;
+    const result = await retryOnKeyIdentifierCollision(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw {
+          code: "P2002",
+          meta: { driverAdapterError: { cause: { constraint: { index: "MerchantApiKey_keyPrefix_key" } } } },
+        };
+      }
+      return "ok";
+    });
+    assert.equal(result, "ok");
+    assert.equal(attempts, 2);
   });
 
   it("validates create API key payloads", () => {

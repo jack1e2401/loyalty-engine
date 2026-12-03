@@ -425,7 +425,8 @@ describe("Phase 1 Platform Foundation MySQL Acceptance Suite (A01-G06)", () => {
     // D01: Owner creates keys
     const readOnlyKey = await createApiKey(owner.accessToken, "Read Key", ["customers:read"]);
     const writeKey = await createApiKey(owner.accessToken, "Write Key", ["customers:read", "customers:write"]);
-    assert.ok(writeKey.plaintextKey.startsWith(writeKey.apiKey.keyPrefix));
+    assert.match(writeKey.plaintextKey, /^[a-f0-9]{8}_[A-Za-z0-9_-]{43}$/);
+    assert.ok(writeKey.plaintextKey.startsWith(`${writeKey.apiKey.keyPrefix}_`));
 
     // D02: Owner lists keys with pagination, without plaintextKey or hashedSecret
     const listRes = await apiRequest<{
@@ -485,7 +486,7 @@ describe("Phase 1 Platform Foundation MySQL Acceptance Suite (A01-G06)", () => {
     assert.equal(insufficient.body?.error, "INSUFFICIENT_SCOPE");
 
     // D06: Wrong secret & expired key rejected
-    const wrongSecretKey = `${writeKey.apiKey.keyPrefix}_wrongsecretvalue1234567890abcdef`;
+    const wrongSecretKey = `${writeKey.apiKey.keyPrefix}_wrongsecretvalue1234567890abcdef123456`;
     const wrongSecretRes = await apiRequest(ctx.baseUrl, "/api/engine/v1/customers", {
       headers: { "x-api-key": wrongSecretKey },
     });

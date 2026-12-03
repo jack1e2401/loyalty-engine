@@ -43,7 +43,7 @@ export const authenticateApiKey: RequestHandler = async (request, response, next
   const parsed = parseApiKey(rawKey);
   if (!parsed) throw new HttpError(401, "INVALID_API_KEY");
 
-  const record = await apiKeysRepository.findForVerification(parsed.keyPrefix);
+  const record = await apiKeysRepository.findForVerification(parsed.identifier);
   if (!record || !verifyApiKeySecret(parsed.secret, record.hashedSecret, env.apiKeyPepper)) {
     throw new HttpError(401, "INVALID_API_KEY");
   }

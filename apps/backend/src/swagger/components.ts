@@ -35,12 +35,12 @@ export const swaggerComponents = {
       type: "apiKey",
       in: "header",
       name: "X-Api-Key",
-      description: "Server-to-server Merchant API Key (e.g. loy_live_...)",
+      description: "Server-to-server Merchant API Key (identifier_secret)",
     },
     ApiKeyBearerAuth: {
       type: "http",
       scheme: "bearer",
-      description: "Server-to-server Merchant API Key passed as Authorization: Bearer loy_live_...",
+      description: "Server-to-server Merchant API Key passed as Authorization: Bearer <identifier_secret>",
     },
   },
   schemas: {
@@ -147,7 +147,7 @@ export const swaggerComponents = {
       properties: {
         id: { type: "integer", example: 1 },
         name: { type: "string", example: "POS Server" },
-        keyPrefix: { type: "string", example: "loy_live_a1b2c3d4" },
+        keyPrefix: { type: "string", example: "a1b2c3d4" },
         scopes: {
           type: "array",
           items: { $ref: "#/components/schemas/ApiKeyScope" },

@@ -1,7 +1,11 @@
 import { env } from "../../../config/env.js";
 import { HttpError } from "../../../lib/http-error.js";
 import type { PaginationMeta, PaginationParams } from "../../../lib/pagination.js";
-import { generateApiKeyPair, hashApiKeySecret } from "./api-keys.crypto.js";
+import {
+  generateApiKeyPair,
+  hashApiKeySecret,
+  retryOnKeyIdentifierCollision,
+} from "./api-keys.crypto.js";
 import { apiKeysRepository, type ApiKeySummaryDto } from "./api-keys.repository.js";
 import type { CreateApiKeyInput } from "./api-keys.validation.js";
 
@@ -18,18 +22,20 @@ export const apiKeysService = {
     createdById: number,
     input: CreateApiKeyInput,
   ): Promise<{ apiKey: ApiKeySummaryDto; plaintextKey: string }> {
-    const { keyPrefix, secret, plaintextKey } = generateApiKeyPair("live");
-    const hashedSecret = hashApiKeySecret(secret, env.apiKeyPepper);
-    const apiKey = await apiKeysRepository.createKey({
-      merchantId,
-      createdById,
-      name: input.name,
-      keyPrefix,
-      hashedSecret,
-      scopes: input.scopes,
-      expiresAt: input.expiresAt,
+    return retryOnKeyIdentifierCollision(async () => {
+      const { identifier, secret, plaintextKey } = generateApiKeyPair();
+      const hashedSecret = hashApiKeySecret(secret, env.apiKeyPepper);
+      const apiKey = await apiKeysRepository.createKey({
+        merchantId,
+        createdById,
+        name: input.name,
+        keyPrefix: identifier,
+        hashedSecret,
+        scopes: input.scopes,
+        expiresAt: input.expiresAt,
+      });
+      return { apiKey, plaintextKey };
     });
-    return { apiKey, plaintextKey };
   },
 
   async revokeKey(merchantId: number, keyId: number): Promise<ApiKeySummaryDto> {
