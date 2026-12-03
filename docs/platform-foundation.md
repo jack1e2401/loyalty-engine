@@ -23,8 +23,21 @@ The foundation strictly uses **5 Prisma models** and **1 enum** (`AccountStatus`
 | Actor / Surface | Mechanism | Header / Cookie | Notes |
 | --- | --- | --- | --- |
 | Platform Admin | Static secret | `X-Admin-Key: <ADMIN_API_KEY>` | Constant-time SHA-256 verification |
-| Merchant Portal (Owner & Staff) | JWT Access Token + Refresh Cookie | `Authorization: Bearer <jwt>` + `loyalty_engine_refresh` cookie | Owner-only routes enforced via `requireOwner()` |
+| Merchant Portal (Owner & Staff) | JWT Access Token + Refresh Cookie | `Authorization: Bearer <jwt>` + `Cookie: loyalty_engine_refresh=...` | Owner-only routes enforced via `requireOwner()` |
 | External Server Integrations | Merchant API Key + Scopes | `X-Api-Key: loy_live_...` or `Authorization: Bearer loy_live_...` | Current scopes: `customers:read`, `customers:write` |
+
+### HTTP Headers & Token Delivery
+
+1. **Request Headers Accepted by the Backend**:
+   - `X-Admin-Key`: Platform admin key (`ADMIN_API_KEY`) for `/api/admin/merchants/*`.
+   - `Authorization: Bearer <accessToken>`: Portal JWT for `/api/auth/me` and `/api/merchant/*`.
+   - `X-Api-Key: loy_live_...` (or `Authorization: Bearer loy_live_...`): Merchant S2S API key for `/api/engine/v1/customers/*`.
+   - `Cookie: loyalty_engine_refresh=<token>`: Refresh token cookie sent automatically by browser/Postman on `POST /api/auth/refresh` and `POST /api/auth/logout`.
+   - `Origin` *(optional browser CSRF protection)*: Checked on `POST /api/auth/login`, `/api/auth/refresh`, and `/api/auth/logout`; if present and different from `FRONTEND_ORIGIN`, rejected with `403 ORIGIN_NOT_ALLOWED`.
+   - `Content-Type: application/json`: Required on JSON request bodies.
+
+2. **Login & Refresh Response Structure**:
+   - `POST /api/auth/login` and `POST /api/auth/refresh` return `{ accessToken, user }` in the JSON body (`refreshToken` is intentionally omitted from JSON) and deliver the opaque refresh token via `Set-Cookie` as an `HttpOnly` cookie named `loyalty_engine_refresh`.
 
 ### Key Security Rules
 - Tenant ID (`merchantId`) is always derived from the verified JWT user or API Key—never trusted from client request query strings or payloads.
