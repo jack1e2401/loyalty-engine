@@ -22,6 +22,9 @@ describe("openApiDocument", () => {
     assert.equal(openApiDocument.openapi, "3.0.3");
     const paths = Object.keys(openApiDocument.paths);
     assert.ok(paths.length >= 10);
+    assert.ok(paths.includes("/api/engine/v1/customers/identify"));
+    assert.ok(paths.includes("/api/engine/v1/customers"));
+    assert.ok(paths.includes("/api/engine/v1/customers/{id}"));
     for (const path of paths) {
       assert.ok(path.startsWith("/api/"), `Expected /api/ prefix on ${path}`);
     }

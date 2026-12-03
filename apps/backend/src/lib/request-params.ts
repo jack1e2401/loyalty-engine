@@ -54,12 +54,39 @@ export function readOptionalPhone(raw: unknown): string | undefined {
   return phone;
 }
 
+function readStringArray(value: unknown): string | null {
+  if (!Array.isArray(value)) return null;
+  const parts = value.filter((item): item is string => typeof item === "string");
+  return parts.length > 0 ? parts.join(",") : null;
+}
+
 export function getUniqueConstraintTarget(error: unknown): string | null {
   if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "P2002") {
     return null;
   }
-  const meta = "meta" in error && typeof error.meta === "object" && error.meta !== null ? error.meta : null;
-  const target = meta && "target" in meta ? meta.target : null;
-  if (Array.isArray(target)) return target.join(",");
-  return typeof target === "string" ? target : "";
+  const meta = "meta" in error && typeof error.meta === "object" && error.meta !== null ? (error.meta as Record<string, unknown>) : null;
+  const target = meta?.target;
+  const fromTargetArray = readStringArray(target);
+  if (fromTargetArray) return fromTargetArray;
+  if (typeof target === "string" && target.length > 0) return target;
+
+  const adapterError =
+    meta && typeof meta.driverAdapterError === "object" && meta.driverAdapterError !== null
+      ? (meta.driverAdapterError as Record<string, unknown>)
+      : null;
+  const cause =
+    adapterError && typeof adapterError.cause === "object" && adapterError.cause !== null
+      ? (adapterError.cause as Record<string, unknown>)
+      : null;
+  const constraint =
+    cause && typeof cause.constraint === "object" && cause.constraint !== null
+      ? (cause.constraint as Record<string, unknown>)
+      : null;
+
+  const fromFields = readStringArray(constraint?.fields);
+  if (fromFields) return fromFields;
+  if (typeof constraint?.index === "string" && constraint.index.length > 0) return constraint.index;
+  if (typeof cause?.originalMessage === "string" && cause.originalMessage.length > 0) return cause.originalMessage;
+
+  return "message" in error && typeof error.message === "string" ? error.message : "";
 }

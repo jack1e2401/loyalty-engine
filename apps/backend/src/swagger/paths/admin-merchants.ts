@@ -1,4 +1,4 @@
-import { errorResponse } from "../components.js";
+import { errorResponse, paginationQueryParameters } from "../components.js";
 
 const adminSecurity = [{ AdminKeyAuth: [] }];
 
@@ -8,6 +8,7 @@ export const adminMerchantPaths = {
       tags: ["Admin"],
       summary: "List provisioned merchants",
       security: adminSecurity,
+      parameters: [...paginationQueryParameters],
       responses: {
         200: {
           description: "Merchant list",
@@ -15,17 +16,19 @@ export const adminMerchantPaths = {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["merchants"],
+                required: ["merchants", "pagination"],
                 properties: {
                   merchants: {
                     type: "array",
                     items: { $ref: "#/components/schemas/AdminMerchantListItem" },
                   },
+                  pagination: { $ref: "#/components/schemas/PaginationMeta" },
                 },
               },
             },
           },
         },
+        400: errorResponse("Invalid pagination query", "INVALID_INPUT"),
         401: errorResponse("Missing or invalid X-Admin-Key", "INVALID_ADMIN_KEY"),
         503: errorResponse("ADMIN_API_KEY is not configured", "ADMIN_API_NOT_CONFIGURED"),
       },
@@ -72,6 +75,7 @@ export const adminMerchantPaths = {
         400: errorResponse("Invalid input", "INVALID_INPUT"),
         401: errorResponse("Missing or invalid X-Admin-Key", "INVALID_ADMIN_KEY"),
         409: errorResponse("Email, phone, or merchantSlug already exists", "MERCHANT_SLUG_TAKEN"),
+        503: errorResponse("ADMIN_API_KEY is not configured", "ADMIN_API_NOT_CONFIGURED"),
       },
     },
   },
@@ -108,8 +112,10 @@ export const adminMerchantPaths = {
             },
           },
         },
+        400: errorResponse("Invalid input", "INVALID_INPUT"),
         401: errorResponse("Missing or invalid X-Admin-Key", "INVALID_ADMIN_KEY"),
         404: errorResponse("Merchant not found", "MERCHANT_NOT_FOUND"),
+        503: errorResponse("ADMIN_API_KEY is not configured", "ADMIN_API_NOT_CONFIGURED"),
       },
     },
   },

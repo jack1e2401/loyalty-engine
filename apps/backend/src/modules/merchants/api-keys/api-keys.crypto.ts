@@ -1,8 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const API_KEY_SCOPES = [
-  "members:read",
-  "members:write",
+  "customers:read",
+  "customers:write",
   "transactions:read",
   "transactions:earn",
   "transactions:reverse",

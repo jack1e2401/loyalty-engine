@@ -1,4 +1,4 @@
-import { errorResponse } from "../components.js";
+import { errorResponse, paginationQueryParameters } from "../components.js";
 
 const portalSecurity = [{ BearerAuth: [] }];
 
@@ -8,6 +8,7 @@ export const merchantUserPaths = {
       tags: ["Merchant Users"],
       summary: "List users belonging to the current merchant",
       security: portalSecurity,
+      parameters: [...paginationQueryParameters],
       responses: {
         200: {
           description: "Merchant user list",
@@ -15,19 +16,21 @@ export const merchantUserPaths = {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["users"],
+                required: ["users", "pagination"],
                 properties: {
                   users: {
                     type: "array",
                     items: { $ref: "#/components/schemas/MerchantUser" },
                   },
+                  pagination: { $ref: "#/components/schemas/PaginationMeta" },
                 },
               },
             },
           },
         },
+        400: errorResponse("Invalid pagination query", "INVALID_INPUT"),
         401: errorResponse("Unauthorized", "UNAUTHORIZED"),
-        403: errorResponse("Merchant required", "MERCHANT_REQUIRED"),
+        403: errorResponse("Merchant required or inactive", "MERCHANT_REQUIRED"),
       },
     },
     post: {
@@ -65,6 +68,7 @@ export const merchantUserPaths = {
           },
         },
         400: errorResponse("Invalid input", "INVALID_INPUT"),
+        401: errorResponse("Unauthorized", "UNAUTHORIZED"),
         403: errorResponse("Owner required", "OWNER_REQUIRED"),
         409: errorResponse("Email or phone already exists", "EMAIL_TAKEN"),
       },
@@ -103,6 +107,8 @@ export const merchantUserPaths = {
             },
           },
         },
+        400: errorResponse("Invalid input", "INVALID_INPUT"),
+        401: errorResponse("Unauthorized", "UNAUTHORIZED"),
         403: errorResponse("Cannot suspend owner or self", "CANNOT_MODIFY_OWNER_STATUS"),
         404: errorResponse("User not found in merchant", "USER_NOT_FOUND"),
       },

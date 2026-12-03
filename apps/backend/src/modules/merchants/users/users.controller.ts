@@ -1,12 +1,14 @@
 import type { RequestHandler } from "express";
+import { readPaginationQuery } from "../../../lib/pagination.js";
 import { readRouteId } from "../../../lib/request-params.js";
 import { merchantUsersService } from "./users.service.js";
 import { readCreateMerchantUserInput, readMerchantUserStatusInput } from "./users.validation.js";
 
-export const listMerchantUsers: RequestHandler = async (_request, response) => {
+export const listMerchantUsers: RequestHandler = async (request, response) => {
   const merchantId = response.locals.user.merchantId!;
-  const users = await merchantUsersService.listUsers(merchantId);
-  response.json({ users });
+  const pagination = readPaginationQuery(request.query as Record<string, unknown>);
+  const result = await merchantUsersService.listUsers(merchantId, pagination);
+  response.json(result);
 };
 
 export const createMerchantUser: RequestHandler = async (request, response) => {

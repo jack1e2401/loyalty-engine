@@ -1,0 +1,26 @@
+{
+  "id": "e4d9f1b8-62a4-4f42-b571-90c8e4d12001",
+  "name": "Loyalty Engine - Local",
+  "values": [
+    { "key": "baseUrl", "value": "http://localhost:3001", "type": "default", "enabled": true },
+    { "key": "adminKey", "value": "replace-with-ADMIN_API_KEY-from-env", "type": "secret", "enabled": true },
+    { "key": "merchantAId", "value": "", "type": "default", "enabled": true },
+    { "key": "merchantBId", "value": "", "type": "default", "enabled": true },
+    { "key": "ownerAId", "value": "", "type": "default", "enabled": true },
+    { "key": "ownerBId", "value": "", "type": "default", "enabled": true },
+    { "key": "ownerAToken", "value": "", "type": "secret", "enabled": true },
+    { "key": "ownerBToken", "value": "", "type": "secret", "enabled": true },
+    { "key": "staffAId", "value": "", "type": "default", "enabled": true },
+    { "key": "staffBId", "value": "", "type": "default", "enabled": true },
+    { "key": "staffAToken", "value": "", "type": "secret", "enabled": true },
+    { "key": "refreshTokenA", "value": "", "type": "secret", "enabled": true },
+    { "key": "apiKeyAId", "value": "", "type": "default", "enabled": true },
+    { "key": "apiKeyBId", "value": "", "type": "default", "enabled": true },
+    { "key": "apiKeyA", "value": "", "type": "secret", "enabled": true },
+    { "key": "apiKeyB", "value": "", "type": "secret", "enabled": true },
+    { "key": "readOnlyKeyA", "value": "", "type": "secret", "enabled": true },
+    { "key": "customerAId", "value": "", "type": "default", "enabled": true },
+    { "key": "customerBId", "value": "", "type": "default", "enabled": true }
+  ],
+  "_postman_variable_scope": "environment"
+}

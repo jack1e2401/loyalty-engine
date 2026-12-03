@@ -3,7 +3,7 @@ import swaggerUi from "swagger-ui-express";
 import { swaggerComponents } from "./components.js";
 import { adminMerchantPaths } from "./paths/admin-merchants.js";
 import { authPaths } from "./paths/auth.js";
-import { engineMemberPaths } from "./paths/engine-members.js";
+import { engineCustomerPaths } from "./paths/engine-customers.js";
 import { healthPaths } from "./paths/health.js";
 import { merchantApiKeyPaths } from "./paths/merchant-api-keys.js";
 import { merchantProfilePaths } from "./paths/merchant-profile.js";
@@ -14,7 +14,7 @@ export const openApiDocument = {
   info: {
     title: "Loyalty & Engagement Engine API",
     version: "0.1.0",
-    description: "Headless multi-tenant loyalty & engagement engine (Phase 1: Foundation, Auth, API Keys & Members).",
+    description: "Headless multi-tenant loyalty & engagement engine (Phase 1: Foundation, Auth, API Keys & Customers).",
   },
   servers: [
     { url: "/", description: "Current server" },
@@ -25,8 +25,8 @@ export const openApiDocument = {
     { name: "Auth", description: "Portal JWT authentication" },
     { name: "Merchant Profile", description: "Authenticated merchant tenant info" },
     { name: "Merchant Users", description: "Merchant staff account management" },
-    { name: "Merchant API Keys", description: "S2S API key management" },
-    { name: "Engine Members", description: "Headless customer identity API (X-Api-Key / Bearer)" },
+    { name: "Merchant API Keys", description: "S2S API key management (Owner only)" },
+    { name: "Engine Customers", description: "Headless customer identity API (X-Api-Key / Bearer)" },
   ],
   components: swaggerComponents,
   paths: {
@@ -36,7 +36,7 @@ export const openApiDocument = {
     ...merchantProfilePaths,
     ...merchantUserPaths,
     ...merchantApiKeyPaths,
-    ...engineMemberPaths,
+    ...engineCustomerPaths,
   },
 } as const;
 

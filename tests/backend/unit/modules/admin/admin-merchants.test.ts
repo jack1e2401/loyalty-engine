@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { assertValidAdminKey } from "../../../../../apps/backend/src/lib/admin-key.js";
 import { HttpError } from "../../../../../apps/backend/src/lib/http-error.js";
+import { getUniqueConstraintTarget } from "../../../../../apps/backend/src/lib/request-params.js";
 import {
   readCreateMerchantInput,
   readMerchantStatusInput,
@@ -56,5 +57,21 @@ describe("admin merchants provisioning", () => {
         }),
       (err) => err instanceof HttpError && err.statusCode === 400,
     );
+  });
+
+  it("extracts unique constraint targets from Prisma engine and MariaDB driver adapter errors", () => {
+    assert.equal(getUniqueConstraintTarget({ code: "P2002", meta: { target: ["slug"] } }), "slug");
+    assert.equal(
+      getUniqueConstraintTarget({
+        code: "P2002",
+        meta: {
+          driverAdapterError: {
+            cause: { constraint: { index: "Merchant_slug_key" } },
+          },
+        },
+      }),
+      "Merchant_slug_key",
+    );
+    assert.equal(getUniqueConstraintTarget(new Error("other")), null);
   });
 });

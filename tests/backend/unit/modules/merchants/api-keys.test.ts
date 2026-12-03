@@ -29,19 +29,19 @@ describe("merchant API keys", () => {
   it("rejects malformed keys and filters invalid scopes", () => {
     assert.equal(parseApiKey("not-a-key"), null);
     assert.equal(parseApiKey("loy_live_12345678_short"), null);
-    assert.deepEqual(sanitizeApiKeyScopes(["members:read", "bogus:scope", "members:read"]), ["members:read"]);
+    assert.deepEqual(sanitizeApiKeyScopes(["customers:read", "bogus:scope", "customers:read"]), ["customers:read"]);
   });
 
   it("validates create API key payloads", () => {
     const futureIso = new Date(Date.now() + 86_400_000).toISOString();
     const input = readCreateApiKeyInput({
       name: "  POS Server  ",
-      scopes: ["members:write", "members:read", "members:write"],
+      scopes: ["customers:write", "customers:read", "customers:write"],
       expiresAt: futureIso,
     });
 
     assert.equal(input.name, "POS Server");
-    assert.deepEqual(input.scopes, ["members:write", "members:read"]);
+    assert.deepEqual(input.scopes, ["customers:write", "customers:read"]);
     assert.ok(input.expiresAt instanceof Date);
 
     assert.throws(
@@ -55,7 +55,7 @@ describe("merchant API keys", () => {
     );
 
     assert.throws(
-      () => readCreateApiKeyInput({ name: "Bad", scopes: ["members:read"], expiresAt: "2020-01-01T00:00:00Z" }),
+      () => readCreateApiKeyInput({ name: "Bad", scopes: ["customers:read"], expiresAt: "2020-01-01T00:00:00Z" }),
       (err) => err instanceof HttpError && err.statusCode === 400,
     );
   });

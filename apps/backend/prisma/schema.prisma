@@ -21,7 +21,6 @@ model User {
   passwordHash    String           @db.VarChar(255)
   name            String?          @db.VarChar(191)
   merchantId      Int?
-  isOwner         Boolean          @default(false)
   accountStatus   AccountStatus    @default(ACTIVE)
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
@@ -51,17 +50,17 @@ model RefreshSession {
 }
 
 model Merchant {
-  id           Int                  @id @default(autoincrement())
-  ownerId      Int                  @unique
-  name         String               @db.VarChar(191)
-  slug         String               @unique @db.VarChar(191)
-  isActive     Boolean              @default(true)
-  createdAt    DateTime             @default(now())
-  updatedAt    DateTime             @updatedAt
-  owner        User                 @relation("MerchantOwner", fields: [ownerId], references: [id])
-  staffMembers User[]               @relation("MerchantStaff")
+  id           Int              @id @default(autoincrement())
+  ownerId      Int              @unique
+  name         String           @db.VarChar(191)
+  slug         String           @unique @db.VarChar(191)
+  isActive     Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  owner        User             @relation("MerchantOwner", fields: [ownerId], references: [id])
+  staffMembers User[]           @relation("MerchantStaff")
   apiKeys      MerchantApiKey[]
-  memberships  MerchantMembership[]
+  customers    Customer[]
 }
 
 model MerchantApiKey {
@@ -84,18 +83,20 @@ model MerchantApiKey {
   @@index([createdById])
 }
 
-model MerchantMembership {
-  id          Int      @id @default(autoincrement())
-  merchantId  Int
-  email       String   @db.VarChar(191)
-  phone       String?  @db.VarChar(40)
-  displayName String?  @db.VarChar(191)
-  metadata    Json?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  merchant    Merchant @relation(fields: [merchantId], references: [id])
+model Customer {
+  id                 Int      @id @default(autoincrement())
+  merchantId         Int
+  externalCustomerId String   @db.VarChar(191)
+  email              String?  @db.VarChar(191)
+  phone              String?  @db.VarChar(40)
+  displayName        String?  @db.VarChar(191)
+  metadata           Json?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  merchant           Merchant @relation(fields: [merchantId], references: [id])
 
-  @@unique([merchantId, email])
-  @@unique([merchantId, phone])
+  @@unique([merchantId, externalCustomerId])
+  @@index([merchantId, email])
+  @@index([merchantId, phone])
   @@index([merchantId])
 }

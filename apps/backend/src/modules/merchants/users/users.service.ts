@@ -1,13 +1,14 @@
 import type { AccountStatus } from "../../../generated/prisma/enums.js";
 import { HttpError } from "../../../lib/http-error.js";
+import type { PaginationParams } from "../../../lib/pagination.js";
 import { hashPassword } from "../../../lib/password.js";
 import { getUniqueConstraintTarget } from "../../../lib/request-params.js";
 import { merchantUsersRepository } from "./users.repository.js";
 import type { CreateMerchantUserInput } from "./users.validation.js";
 
 export const merchantUsersService = {
-  async listUsers(merchantId: number) {
-    return merchantUsersRepository.listUsers(merchantId);
+  async listUsers(merchantId: number, pagination: PaginationParams) {
+    return merchantUsersRepository.listUsers(merchantId, pagination);
   },
 
   async createUser(merchantId: number, input: CreateMerchantUserInput) {
@@ -40,6 +41,6 @@ export const merchantUsersService = {
     if (target.isOwner || target.id === actorUserId) {
       throw new HttpError(403, "CANNOT_MODIFY_OWNER_STATUS");
     }
-    return merchantUsersRepository.updateUserStatus(target.id, accountStatus);
+    return merchantUsersRepository.updateUserStatus(merchantId, target.id, accountStatus);
   },
 };

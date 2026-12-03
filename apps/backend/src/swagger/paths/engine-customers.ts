@@ -1,13 +1,14 @@
-import { errorResponse } from "../components.js";
+import { errorResponse, paginationQueryParameters } from "../components.js";
 
 const engineSecurity = [{ XApiKeyAuth: [] }, { ApiKeyBearerAuth: [] }];
 
-export const engineMemberPaths = {
-  "/api/engine/v1/members/identify": {
+export const engineCustomerPaths = {
+  "/api/engine/v1/customers/identify": {
     post: {
-      tags: ["Engine Members"],
-      summary: "Upsert a customer within the merchant by email",
-      description: "Requires API key scope `members:write`.",
+      tags: ["Engine Customers"],
+      summary: "Upsert a customer within the merchant by externalCustomerId",
+      description:
+        "Idempotent upsert by (merchantId, externalCustomerId). Omitted optional fields do not overwrite existing values. Requires API key scope `customers:write`.",
       security: engineSecurity,
       requestBody: {
         required: true,
@@ -15,9 +16,10 @@ export const engineMemberPaths = {
           "application/json": {
             schema: {
               type: "object",
-              required: ["email"],
+              required: ["externalCustomerId"],
               properties: {
-                email: { type: "string", format: "email", example: "customer@example.com" },
+                externalCustomerId: { type: "string", example: "CUS-001" },
+                email: { type: "string", format: "email", nullable: true, example: "customer@example.com" },
                 phone: { type: "string", nullable: true, example: "0901234567" },
                 displayName: { type: "string", nullable: true, example: "Nguyen Van A" },
                 metadata: { type: "object", additionalProperties: true, nullable: true },
@@ -28,14 +30,14 @@ export const engineMemberPaths = {
       },
       responses: {
         201: {
-          description: "Member created",
+          description: "Customer created",
           content: {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["member", "created"],
+                required: ["customer", "created"],
                 properties: {
-                  member: { $ref: "#/components/schemas/EngineMember" },
+                  customer: { $ref: "#/components/schemas/EngineCustomer" },
                   created: { type: "boolean", example: true },
                 },
               },
@@ -43,14 +45,14 @@ export const engineMemberPaths = {
           },
         },
         200: {
-          description: "Existing member matched/updated",
+          description: "Existing customer matched/updated",
           content: {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["member", "created"],
+                required: ["customer", "created"],
                 properties: {
-                  member: { $ref: "#/components/schemas/EngineMember" },
+                  customer: { $ref: "#/components/schemas/EngineCustomer" },
                   created: { type: "boolean", example: false },
                 },
               },
@@ -59,69 +61,73 @@ export const engineMemberPaths = {
         },
         400: errorResponse("Invalid input", "INVALID_INPUT"),
         401: errorResponse("Missing, invalid, revoked, or expired API key", "INVALID_API_KEY"),
-        403: errorResponse("Missing scope members:write or inactive merchant", "INSUFFICIENT_SCOPE"),
-        409: errorResponse("Phone already belongs to another member in this merchant", "MEMBER_PHONE_TAKEN"),
+        403: errorResponse("Missing scope customers:write or inactive merchant", "INSUFFICIENT_SCOPE"),
       },
     },
   },
-  "/api/engine/v1/members": {
+  "/api/engine/v1/customers": {
     get: {
-      tags: ["Engine Members"],
-      summary: "List or filter merchant customers by email or phone",
-      description: "Requires API key scope `members:read`.",
+      tags: ["Engine Customers"],
+      summary: "List or filter merchant customers by externalCustomerId, email, or phone",
+      description: "Requires API key scope `customers:read`.",
       security: engineSecurity,
       parameters: [
+        { name: "externalCustomerId", in: "query", required: false, schema: { type: "string" } },
         { name: "email", in: "query", required: false, schema: { type: "string", format: "email" } },
         { name: "phone", in: "query", required: false, schema: { type: "string" } },
+        ...paginationQueryParameters,
       ],
       responses: {
         200: {
-          description: "Matched members",
+          description: "Matched customers",
           content: {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["members"],
+                required: ["customers", "pagination"],
                 properties: {
-                  members: {
+                  customers: {
                     type: "array",
-                    items: { $ref: "#/components/schemas/EngineMember" },
+                    items: { $ref: "#/components/schemas/EngineCustomer" },
                   },
+                  pagination: { $ref: "#/components/schemas/PaginationMeta" },
                 },
               },
             },
           },
         },
+        400: errorResponse("Invalid filter or pagination query", "INVALID_INPUT"),
         401: errorResponse("Invalid API key", "INVALID_API_KEY"),
-        403: errorResponse("Insufficient scope", "INSUFFICIENT_SCOPE"),
+        403: errorResponse("Insufficient scope or inactive merchant", "INSUFFICIENT_SCOPE"),
       },
     },
   },
-  "/api/engine/v1/members/{id}": {
+  "/api/engine/v1/customers/{id}": {
     get: {
-      tags: ["Engine Members"],
+      tags: ["Engine Customers"],
       summary: "Get a merchant customer by ID",
-      description: "Requires API key scope `members:read`.",
+      description: "Requires API key scope `customers:read`.",
       security: engineSecurity,
       parameters: [
         { name: "id", in: "path", required: true, schema: { type: "integer", minimum: 1 } },
       ],
       responses: {
         200: {
-          description: "Member details",
+          description: "Customer details",
           content: {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["member"],
-                properties: { member: { $ref: "#/components/schemas/EngineMember" } },
+                required: ["customer"],
+                properties: { customer: { $ref: "#/components/schemas/EngineCustomer" } },
               },
             },
           },
         },
+        400: errorResponse("Invalid customer ID", "INVALID_INPUT"),
         401: errorResponse("Invalid API key", "INVALID_API_KEY"),
-        403: errorResponse("Insufficient scope", "INSUFFICIENT_SCOPE"),
-        404: errorResponse("Member not found in merchant", "MEMBER_NOT_FOUND"),
+        403: errorResponse("Insufficient scope or inactive merchant", "INSUFFICIENT_SCOPE"),
+        404: errorResponse("Customer not found in merchant", "CUSTOMER_NOT_FOUND"),
       },
     },
   },

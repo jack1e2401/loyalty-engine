@@ -12,6 +12,11 @@ export function errorResponse(description: string, exampleCode: string) {
   };
 }
 
+export const paginationQueryParameters = [
+  { name: "page", in: "query", required: false, schema: { type: "integer", minimum: 1, default: 1 } },
+  { name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } },
+] as const;
+
 export const swaggerComponents = {
   securitySchemes: {
     AdminKeyAuth: {
@@ -44,6 +49,16 @@ export const swaggerComponents = {
       required: ["error"],
       properties: {
         error: { type: "string", example: "INVALID_INPUT" },
+      },
+    },
+    PaginationMeta: {
+      type: "object",
+      required: ["page", "limit", "total", "totalPages"],
+      properties: {
+        page: { type: "integer", example: 1 },
+        limit: { type: "integer", example: 50 },
+        total: { type: "integer", example: 2 },
+        totalPages: { type: "integer", example: 1 },
       },
     },
     AccountStatus: {
@@ -143,13 +158,24 @@ export const swaggerComponents = {
         createdAt: { type: "string", format: "date-time" },
       },
     },
-    EngineMember: {
+    EngineCustomer: {
       type: "object",
-      required: ["id", "merchantId", "email", "phone", "displayName", "metadata", "createdAt", "updatedAt"],
+      required: [
+        "id",
+        "merchantId",
+        "externalCustomerId",
+        "email",
+        "phone",
+        "displayName",
+        "metadata",
+        "createdAt",
+        "updatedAt",
+      ],
       properties: {
         id: { type: "integer", example: 10 },
         merchantId: { type: "integer", example: 1 },
-        email: { type: "string", format: "email", example: "customer@example.com" },
+        externalCustomerId: { type: "string", example: "CUS-001" },
+        email: { type: "string", format: "email", nullable: true, example: "customer@example.com" },
         phone: { type: "string", nullable: true, example: "0901234567" },
         displayName: { type: "string", nullable: true, example: "Nguyen Van A" },
         metadata: { type: "object", additionalProperties: true, nullable: true },

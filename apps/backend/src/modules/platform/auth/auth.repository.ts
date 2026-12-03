@@ -1,37 +1,48 @@
+import { HttpError } from "../../../lib/http-error.js";
 import { prisma } from "../../../lib/prisma.js";
-import type { AuthenticatedUser, LoginIdentity, MerchantDto, UserDto } from "./auth.types.js";
+import type { AuthenticatedUser, LoginIdentity, UserDto } from "./auth.types.js";
 
 const userSelection = {
   id: true,
   email: true,
   phone: true,
   name: true,
-  isOwner: true,
   merchantId: true,
   accountStatus: true,
   merchant: { select: { id: true, ownerId: true, name: true, slug: true, isActive: true } },
   staffMerchant: { select: { id: true, ownerId: true, name: true, slug: true, isActive: true } },
 } as const;
 
+type SelectedMerchant = { id: number; ownerId: number; name: string; slug: string; isActive: boolean };
+
 type SelectedAuthUser = {
   id: number;
   email: string;
   phone: string | null;
   name: string | null;
-  isOwner: boolean;
   merchantId: number | null;
   accountStatus: UserDto["accountStatus"];
-  merchant: { id: number; ownerId: number; name: string; slug: string; isActive: boolean } | null;
-  staffMerchant: { id: number; ownerId: number; name: string; slug: string; isActive: boolean } | null;
+  merchant: SelectedMerchant | null;
+  staffMerchant: SelectedMerchant | null;
 };
 
-function resolveMerchant(user: SelectedAuthUser): (MerchantDto & { ownerId: number }) | null {
-  return user.merchant ?? user.staffMerchant ?? null;
+export function resolveConsistentMerchant(user: {
+  id: number;
+  merchantId: number | null;
+  merchant: SelectedMerchant | null;
+  staffMerchant: SelectedMerchant | null;
+}): SelectedMerchant | null {
+  if (user.merchant) {
+    if (user.merchant.ownerId !== user.id || user.merchantId !== user.merchant.id) {
+      throw new HttpError(409, "OWNER_MERCHANT_INCONSISTENT");
+    }
+    return user.merchant;
+  }
+  return user.staffMerchant ?? null;
 }
 
-function toUserDto(user: SelectedAuthUser): UserDto {
-  const merchant = resolveMerchant(user);
-  const isOwner = user.isOwner || merchant?.ownerId === user.id;
+function toUserDto(user: SelectedAuthUser, merchant: SelectedMerchant | null): UserDto {
+  const isOwner = merchant !== null && merchant.ownerId === user.id;
 
   return {
     id: user.id,
@@ -101,9 +112,9 @@ export const authRepository = {
       },
     });
     if (!user) return null;
-    const merchant = resolveMerchant(user);
+    const merchant = resolveConsistentMerchant(user);
     return {
-      user: toUserDto(user),
+      user: toUserDto(user, merchant),
       passwordHash: user.passwordHash,
       merchant: merchant ? { id: merchant.id, name: merchant.name, slug: merchant.slug, isActive: merchant.isActive } : null,
     };
@@ -115,9 +126,9 @@ export const authRepository = {
       select: userSelection,
     });
     if (!user) return null;
-    const merchant = resolveMerchant(user);
+    const merchant = resolveConsistentMerchant(user);
     return {
-      ...toUserDto(user),
+      ...toUserDto(user, merchant),
       merchantId: merchant?.id ?? user.merchantId ?? null,
       merchantIsActive: merchant?.isActive ?? null,
     };

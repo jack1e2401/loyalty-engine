@@ -1,0 +1,1290 @@
+{
+  "info": {
+    "name": "Loyalty Engine - Platform Foundation",
+    "description": "End-to-end acceptance & isolation test suite for Phase 1 Platform Foundation (IncomSG Admin, Merchant A - MAKO, Merchant B - NOVA).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01. Health Check",
+      "item": [
+        {
+          "name": "GET Service Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('status is ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/health"
+          }
+        },
+        {
+          "name": "GET Database Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('database connected', () => pm.expect(pm.response.json().database).to.eql('connected'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/health/db"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Admin - Merchants",
+      "item": [
+        {
+          "name": "[Negative] A05 - Missing X-Admin-Key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is ADMIN_KEY_REQUIRED', () => pm.expect(pm.response.json().error).to.eql('ADMIN_KEY_REQUIRED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/admin/merchants"
+          }
+        },
+        {
+          "name": "A01 - Provision Merchant A (MAKO)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('merchantAId', String(body.merchant.id));",
+                  "pm.environment.set('ownerAId', String(body.user.id));",
+                  "pm.test('Owner flag is true', () => pm.expect(body.user.isOwner).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Admin-Key", "value": "{{adminKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@mako.vn\",\n  \"password\": \"OwnerPassword123!\",\n  \"name\": \"MAKO Owner\",\n  \"phone\": \"0901000001\",\n  \"merchantName\": \"MAKO F&B\",\n  \"merchantSlug\": \"mako\"\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/merchants"
+          }
+        },
+        {
+          "name": "A02 - Provision Merchant B (NOVA)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('merchantBId', String(body.merchant.id));",
+                  "pm.environment.set('ownerBId', String(body.user.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Admin-Key", "value": "{{adminKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@nova.vn\",\n  \"password\": \"OwnerPassword123!\",\n  \"name\": \"NOVA Owner\",\n  \"phone\": \"0901000002\",\n  \"merchantName\": \"NOVA Fashion\",\n  \"merchantSlug\": \"nova\"\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/merchants"
+          }
+        },
+        {
+          "name": "[Negative] A03/A04 - Duplicate Merchant Slug Rollback",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Error is MERCHANT_SLUG_TAKEN', () => pm.expect(pm.response.json().error).to.eql('MERCHANT_SLUG_TAKEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Admin-Key", "value": "{{adminKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"orphan-check@mako.vn\",\n  \"password\": \"OwnerPassword123!\",\n  \"merchantName\": \"MAKO Duplicate\",\n  \"merchantSlug\": \"mako\"\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/merchants"
+          }
+        },
+        {
+          "name": "GET List Merchants (Paginated)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has merchants and pagination', () => {",
+                  "  pm.expect(body.merchants.length).to.be.at.least(2);",
+                  "  pm.expect(body.pagination).to.have.property('total');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-Admin-Key", "value": "{{adminKey}}" }
+            ],
+            "url": "{{baseUrl}}/api/admin/merchants?page=1&limit=20"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Authentication",
+      "item": [
+        {
+          "name": "[Negative] B02 - Login Wrong Password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is INVALID_CREDENTIALS', () => pm.expect(pm.response.json().error).to.eql('INVALID_CREDENTIALS'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@mako.vn\",\n  \"password\": \"WrongPassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "B01 - Login Owner A (MAKO)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('ownerAToken', body.accessToken);",
+                  "const refreshCookie = pm.cookies.get('loyalty_engine_refresh');",
+                  "if (refreshCookie) pm.environment.set('refreshTokenA', refreshCookie);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@mako.vn\",\n  \"password\": \"OwnerPassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "B03 - GET Current User (/api/auth/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const user = pm.response.json().user;",
+                  "pm.test('Owner context verified', () => {",
+                  "  pm.expect(user.isOwner).to.eql(true);",
+                  "  pm.expect(String(user.merchantId)).to.eql(pm.environment.get('merchantAId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerAToken}}" }],
+            "url": "{{baseUrl}}/api/auth/me"
+          }
+        },
+        {
+          "name": "[Negative] B04 - Tampered Access Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is UNAUTHORIZED', () => pm.expect(pm.response.json().error).to.eql('UNAUTHORIZED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer invalid.jwt.token" }],
+            "url": "{{baseUrl}}/api/auth/me"
+          }
+        },
+        {
+          "name": "B05 - Refresh Token Rotation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('ownerAToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/refresh"
+          }
+        },
+        {
+          "name": "B07 - Logout (Revoke Refresh Family)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/logout"
+          }
+        },
+        {
+          "name": "[Negative] B07 - Refresh After Logout Fails",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is INVALID_REFRESH_TOKEN', () => pm.expect(pm.response.json().error).to.eql('INVALID_REFRESH_TOKEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/refresh"
+          }
+        },
+        {
+          "name": "Re-Login Owner A & Login Owner B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('ownerAToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@mako.vn\",\n  \"password\": \"OwnerPassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Login Owner B (NOVA)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('ownerBToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@nova.vn\",\n  \"password\": \"OwnerPassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Merchant - Profile",
+      "item": [
+        {
+          "name": "GET Active Merchant Profile (MAKO)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Matches Merchant A', () => pm.expect(String(pm.response.json().merchant.id)).to.eql(pm.environment.get('merchantAId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerAToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Merchant - Users",
+      "item": [
+        {
+          "name": "C01 - Owner A Creates Staff A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const user = pm.response.json().user;",
+                  "pm.environment.set('staffAId', String(user.id));",
+                  "pm.test('Staff isOwner is false', () => pm.expect(user.isOwner).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ownerAToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"staff@mako.vn\",\n  \"password\": \"StaffPassword123!\",\n  \"name\": \"MAKO Staff\",\n  \"phone\": \"0901000011\"\n}"
+            },
+            "url": "{{baseUrl}}/api/merchant/users"
+          }
+        },
+        {
+          "name": "Owner B Creates Staff B (for Isolation Test)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('staffBId', String(pm.response.json().user.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ownerBToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"staff@nova.vn\",\n  \"password\": \"StaffPassword123!\",\n  \"name\": \"NOVA Staff\"\n}"
+            },
+            "url": "{{baseUrl}}/api/merchant/users"
+          }
+        },
+        {
+          "name": "GET List Merchant A Users (Paginated)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Contains owner and staff', () => pm.expect(body.users.length).to.eql(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerAToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/users?page=1&limit=20"
+          }
+        },
+        {
+          "name": "C02 - Login Staff A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('staffAToken', body.accessToken);",
+                  "pm.test('Staff isOwner is false', () => pm.expect(body.user.isOwner).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"staff@mako.vn\",\n  \"password\": \"StaffPassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "[Negative] C03 - Staff Cannot Create Staff",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('Error is OWNER_REQUIRED', () => pm.expect(pm.response.json().error).to.eql('OWNER_REQUIRED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{staffAToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"unauthorized-staff@mako.vn\",\n  \"password\": \"StaffPassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/merchant/users"
+          }
+        },
+        {
+          "name": "[Negative] C04 - Owner Cannot Suspend Self",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('Error is CANNOT_MODIFY_OWNER_STATUS', () => pm.expect(pm.response.json().error).to.eql('CANNOT_MODIFY_OWNER_STATUS'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ownerAToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"accountStatus\": \"SUSPENDED\"\n}" },
+            "url": "{{baseUrl}}/api/merchant/users/{{ownerAId}}/status"
+          }
+        },
+        {
+          "name": "C05 - Owner A Suspends Staff A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Status is SUSPENDED', () => pm.expect(pm.response.json().user.accountStatus).to.eql('SUSPENDED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ownerAToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"accountStatus\": \"SUSPENDED\"\n}" },
+            "url": "{{baseUrl}}/api/merchant/users/{{staffAId}}/status"
+          }
+        },
+        {
+          "name": "[Negative] C05 - Suspended Staff Token Blocked",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('Error is ACCOUNT_SUSPENDED', () => pm.expect(pm.response.json().error).to.eql('ACCOUNT_SUSPENDED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{staffAToken}}" }],
+            "url": "{{baseUrl}}/api/auth/me"
+          }
+        },
+        {
+          "name": "C06 - Owner A Reactivates Staff A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Status is ACTIVE', () => pm.expect(pm.response.json().user.accountStatus).to.eql('ACTIVE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ownerAToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"accountStatus\": \"ACTIVE\"\n}" },
+            "url": "{{baseUrl}}/api/merchant/users/{{staffAId}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Merchant - API Keys",
+      "item": [
+        {
+          "name": "D01 - Owner A Creates Read/Write Key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('apiKeyAId', String(body.apiKey.id));",
+                  "pm.environment.set('apiKeyA', body.plaintextKey);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ownerAToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"MAKO Website Read/Write\",\n  \"scopes\": [\"customers:read\", \"customers:write\"]\n}"
+            },
+            "url": "{{baseUrl}}/api/merchant/api-keys"
+          }
+        },
+        {
+          "name": "D01 - Owner A Creates Read-Only Key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('readOnlyKeyA', pm.response.json().plaintextKey);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ownerAToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"MAKO Read-Only\",\n  \"scopes\": [\"customers:read\"]\n}"
+            },
+            "url": "{{baseUrl}}/api/merchant/api-keys"
+          }
+        },
+        {
+          "name": "Owner B Creates Read/Write Key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('apiKeyBId', String(body.apiKey.id));",
+                  "pm.environment.set('apiKeyB', body.plaintextKey);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ownerBToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"NOVA Backend Key\",\n  \"scopes\": [\"customers:read\", \"customers:write\"]\n}"
+            },
+            "url": "{{baseUrl}}/api/merchant/api-keys"
+          }
+        },
+        {
+          "name": "D02 - Owner A Lists API Keys (No Secrets)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('No plaintext or hashed secrets returned', () => {",
+                  "  for (const k of body.apiKeys) {",
+                  "    pm.expect(k).to.not.have.property('plaintextKey');",
+                  "    pm.expect(k).to.not.have.property('hashedSecret');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerAToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/api-keys?page=1&limit=20"
+          }
+        },
+        {
+          "name": "[Negative] D03 - Staff Cannot List API Keys",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('Error is OWNER_REQUIRED', () => pm.expect(pm.response.json().error).to.eql('OWNER_REQUIRED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{staffAToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/api-keys"
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. Engine - Customers",
+      "item": [
+        {
+          "name": "[Negative] D05 - Read-Only Key Cannot Identify",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('Error is INSUFFICIENT_SCOPE', () => pm.expect(pm.response.json().error).to.eql('INSUFFICIENT_SCOPE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Api-Key", "value": "{{readOnlyKeyA}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"externalCustomerId\": \"SHOULD-FAIL\"\n}" },
+            "url": "{{baseUrl}}/api/engine/v1/customers/identify"
+          }
+        },
+        {
+          "name": "[Negative] E04 - Missing externalCustomerId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Error is INVALID_INPUT', () => pm.expect(pm.response.json().error).to.eql('INVALID_INPUT'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Api-Key", "value": "{{apiKeyA}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"missing@id.vn\"\n}" },
+            "url": "{{baseUrl}}/api/engine/v1/customers/identify"
+          }
+        },
+        {
+          "name": "E01 - MAKO Identify CUS-001 (First Time)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('customerAId', String(body.customer.id));",
+                  "pm.test('created is true', () => pm.expect(body.created).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Api-Key", "value": "{{apiKeyA}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalCustomerId\": \"CUS-001\",\n  \"email\": \"customer@example.com\",\n  \"phone\": \"0901234567\",\n  \"displayName\": \"Nguyen Van A\"\n}"
+            },
+            "url": "{{baseUrl}}/api/engine/v1/customers/identify"
+          }
+        },
+        {
+          "name": "E02 & E06 - MAKO Partial Update CUS-001",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Idempotent & preserves email/phone', () => {",
+                  "  pm.expect(body.created).to.eql(false);",
+                  "  pm.expect(String(body.customer.id)).to.eql(pm.environment.get('customerAId'));",
+                  "  pm.expect(body.customer.displayName).to.eql('Nguyen Van B');",
+                  "  pm.expect(body.customer.email).to.eql('customer@example.com');",
+                  "  pm.expect(body.customer.phone).to.eql('0901234567');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Api-Key", "value": "{{apiKeyA}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalCustomerId\": \"CUS-001\",\n  \"displayName\": \"Nguyen Van B\"\n}"
+            },
+            "url": "{{baseUrl}}/api/engine/v1/customers/identify"
+          }
+        },
+        {
+          "name": "E03 - MAKO Identify POS-002 (No Email)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('email is null', () => pm.expect(pm.response.json().customer.email).to.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Api-Key", "value": "{{apiKeyA}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalCustomerId\": \"POS-002\",\n  \"phone\": \"0909876543\"\n}"
+            },
+            "url": "{{baseUrl}}/api/engine/v1/customers/identify"
+          }
+        },
+        {
+          "name": "F01 - NOVA Identify Same CUS-001",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('customerBId', String(body.customer.id));",
+                  "pm.test('Belongs to NOVA merchantBId', () => pm.expect(String(body.customer.merchantId)).to.eql(pm.environment.get('merchantBId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Api-Key", "value": "{{apiKeyB}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalCustomerId\": \"CUS-001\",\n  \"displayName\": \"Customer from NOVA\"\n}"
+            },
+            "url": "{{baseUrl}}/api/engine/v1/customers/identify"
+          }
+        },
+        {
+          "name": "E07 - Filter MAKO Customers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns only MAKO CUS-001', () => {",
+                  "  pm.expect(body.customers.length).to.eql(1);",
+                  "  pm.expect(String(body.customers[0].merchantId)).to.eql(pm.environment.get('merchantAId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Api-Key", "value": "{{apiKeyA}}" }],
+            "url": "{{baseUrl}}/api/engine/v1/customers?externalCustomerId=CUS-001&page=1&limit=20"
+          }
+        },
+        {
+          "name": "GET MAKO Customer By ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Matches customerAId', () => pm.expect(String(pm.response.json().customer.id)).to.eql(pm.environment.get('customerAId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Api-Key", "value": "{{apiKeyA}}" }],
+            "url": "{{baseUrl}}/api/engine/v1/customers/{{customerAId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "08. Security - Tenant Isolation",
+      "item": [
+        {
+          "name": "[Negative] F03 - Key A Read NOVA Customer ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));",
+                  "pm.test('Error is CUSTOMER_NOT_FOUND', () => pm.expect(pm.response.json().error).to.eql('CUSTOMER_NOT_FOUND'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Api-Key", "value": "{{apiKeyA}}" }],
+            "url": "{{baseUrl}}/api/engine/v1/customers/{{customerBId}}"
+          }
+        },
+        {
+          "name": "[Negative] F02/F06 - Query Spoof merchantId Returns Only MAKO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('All returned customers belong to merchantAId', () => {",
+                  "  for (const c of body.customers) {",
+                  "    pm.expect(String(c.merchantId)).to.eql(pm.environment.get('merchantAId'));",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Api-Key", "value": "{{apiKeyA}}" }],
+            "url": "{{baseUrl}}/api/engine/v1/customers?merchantId={{merchantBId}}"
+          }
+        },
+        {
+          "name": "[Negative] F06 - Body Spoof merchantId Rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Error is INVALID_INPUT', () => pm.expect(pm.response.json().error).to.eql('INVALID_INPUT'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Api-Key", "value": "{{apiKeyA}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalCustomerId\": \"SPOOF-1\",\n  \"merchantId\": {{merchantBId}}\n}"
+            },
+            "url": "{{baseUrl}}/api/engine/v1/customers/identify"
+          }
+        },
+        {
+          "name": "[Negative] F04 - Owner A Suspend NOVA Staff",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));",
+                  "pm.test('Error is USER_NOT_FOUND', () => pm.expect(pm.response.json().error).to.eql('USER_NOT_FOUND'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ownerAToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"accountStatus\": \"SUSPENDED\"\n}" },
+            "url": "{{baseUrl}}/api/merchant/users/{{staffBId}}/status"
+          }
+        },
+        {
+          "name": "[Negative] F05 - Owner A Revoke NOVA API Key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));",
+                  "pm.test('Error is API_KEY_NOT_FOUND', () => pm.expect(pm.response.json().error).to.eql('API_KEY_NOT_FOUND'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerAToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/api-keys/{{apiKeyBId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "09. Merchant Lifecycle",
+      "item": [
+        {
+          "name": "G01 - Admin Suspend Merchant A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('isActive is false', () => pm.expect(pm.response.json().merchant.isActive).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "X-Admin-Key", "value": "{{adminKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"isActive\": false\n}" },
+            "url": "{{baseUrl}}/api/admin/merchants/{{merchantAId}}/status"
+          }
+        },
+        {
+          "name": "[Negative] G02 - Owner A Portal Blocked While Suspended",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('Error is MERCHANT_NOT_ACTIVE', () => pm.expect(pm.response.json().error).to.eql('MERCHANT_NOT_ACTIVE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerAToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/me"
+          }
+        },
+        {
+          "name": "[Negative] G03 - Key A Blocked While Suspended",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('Error is MERCHANT_NOT_ACTIVE', () => pm.expect(pm.response.json().error).to.eql('MERCHANT_NOT_ACTIVE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Api-Key", "value": "{{apiKeyA}}" }],
+            "url": "{{baseUrl}}/api/engine/v1/customers"
+          }
+        },
+        {
+          "name": "G04 - Merchant B (NOVA) Still Active",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('NOVA customers still accessible', () => pm.expect(pm.response.json().customers.length).to.be.at.least(1));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Api-Key", "value": "{{apiKeyB}}" }],
+            "url": "{{baseUrl}}/api/engine/v1/customers"
+          }
+        },
+        {
+          "name": "G05 - Admin Reactivate Merchant A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('isActive is true', () => pm.expect(pm.response.json().merchant.isActive).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "X-Admin-Key", "value": "{{adminKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"isActive\": true\n}" },
+            "url": "{{baseUrl}}/api/admin/merchants/{{merchantAId}}/status"
+          }
+        },
+        {
+          "name": "G05 - Key A Works & Customers Preserved",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('MAKO customers preserved', () => pm.expect(pm.response.json().customers.length).to.eql(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Api-Key", "value": "{{apiKeyA}}" }],
+            "url": "{{baseUrl}}/api/engine/v1/customers"
+          }
+        },
+        {
+          "name": "D07 - Revoke Key A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('revokedAt populated', () => pm.expect(pm.response.json().apiKey.revokedAt).to.not.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerAToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/api-keys/{{apiKeyAId}}"
+          }
+        },
+        {
+          "name": "[Negative] D07 - Revoked Key A Fails Immediately",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Error is API_KEY_REVOKED', () => pm.expect(pm.response.json().error).to.eql('API_KEY_REVOKED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Api-Key", "value": "{{apiKeyA}}" }],
+            "url": "{{baseUrl}}/api/engine/v1/customers"
+          }
+        }
+      ]
+    }
+  ]
+}

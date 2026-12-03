@@ -1,12 +1,16 @@
 import { env } from "../../../config/env.js";
 import { HttpError } from "../../../lib/http-error.js";
+import type { PaginationMeta, PaginationParams } from "../../../lib/pagination.js";
 import { generateApiKeyPair, hashApiKeySecret } from "./api-keys.crypto.js";
 import { apiKeysRepository, type ApiKeySummaryDto } from "./api-keys.repository.js";
 import type { CreateApiKeyInput } from "./api-keys.validation.js";
 
 export const apiKeysService = {
-  async listKeys(merchantId: number): Promise<ApiKeySummaryDto[]> {
-    return apiKeysRepository.listKeys(merchantId);
+  async listKeys(
+    merchantId: number,
+    pagination: PaginationParams,
+  ): Promise<{ apiKeys: ApiKeySummaryDto[]; pagination: PaginationMeta }> {
+    return apiKeysRepository.listKeys(merchantId, pagination);
   },
 
   async createKey(

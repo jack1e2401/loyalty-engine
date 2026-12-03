@@ -1,4 +1,4 @@
-import { errorResponse } from "../components.js";
+import { errorResponse, paginationQueryParameters } from "../components.js";
 
 const portalSecurity = [{ BearerAuth: [] }];
 
@@ -6,8 +6,9 @@ export const merchantApiKeyPaths = {
   "/api/merchant/api-keys": {
     get: {
       tags: ["Merchant API Keys"],
-      summary: "List API keys for the current merchant",
+      summary: "List API keys for the current merchant (Owner only)",
       security: portalSecurity,
+      parameters: [...paginationQueryParameters],
       responses: {
         200: {
           description: "API key summaries (never includes plaintextKey or hash)",
@@ -15,18 +16,21 @@ export const merchantApiKeyPaths = {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["apiKeys"],
+                required: ["apiKeys", "pagination"],
                 properties: {
                   apiKeys: {
                     type: "array",
                     items: { $ref: "#/components/schemas/ApiKeySummary" },
                   },
+                  pagination: { $ref: "#/components/schemas/PaginationMeta" },
                 },
               },
             },
           },
         },
+        400: errorResponse("Invalid pagination query", "INVALID_INPUT"),
         401: errorResponse("Unauthorized", "UNAUTHORIZED"),
+        403: errorResponse("Owner required", "OWNER_REQUIRED"),
       },
     },
     post: {
@@ -46,7 +50,7 @@ export const merchantApiKeyPaths = {
                   type: "array",
                   minItems: 1,
                   items: { $ref: "#/components/schemas/ApiKeyScope" },
-                  example: ["members:read", "members:write"],
+                  example: ["customers:read", "customers:write"],
                 },
                 expiresAt: { type: "string", format: "date-time", nullable: true },
               },
@@ -71,6 +75,7 @@ export const merchantApiKeyPaths = {
           },
         },
         400: errorResponse("Invalid input", "INVALID_INPUT"),
+        401: errorResponse("Unauthorized", "UNAUTHORIZED"),
         403: errorResponse("Owner required", "OWNER_REQUIRED"),
       },
     },
@@ -96,6 +101,8 @@ export const merchantApiKeyPaths = {
             },
           },
         },
+        400: errorResponse("Invalid input", "INVALID_INPUT"),
+        401: errorResponse("Unauthorized", "UNAUTHORIZED"),
         403: errorResponse("Owner required", "OWNER_REQUIRED"),
         404: errorResponse("API key not found", "API_KEY_NOT_FOUND"),
       },

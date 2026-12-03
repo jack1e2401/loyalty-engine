@@ -1,12 +1,14 @@
 import type { RequestHandler } from "express";
+import { readPaginationQuery } from "../../../lib/pagination.js";
 import { readRouteId } from "../../../lib/request-params.js";
 import { apiKeysService } from "./api-keys.service.js";
 import { readCreateApiKeyInput } from "./api-keys.validation.js";
 
-export const listApiKeys: RequestHandler = async (_request, response) => {
+export const listApiKeys: RequestHandler = async (request, response) => {
   const merchantId = response.locals.user.merchantId!;
-  const apiKeys = await apiKeysService.listKeys(merchantId);
-  response.json({ apiKeys });
+  const pagination = readPaginationQuery(request.query as Record<string, unknown>);
+  const result = await apiKeysService.listKeys(merchantId, pagination);
+  response.json(result);
 };
 
 export const createApiKey: RequestHandler = async (request, response) => {

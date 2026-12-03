@@ -1,3 +1,4 @@
+import { buildPaginationMeta, type PaginationMeta, type PaginationParams } from "../../../lib/pagination.js";
 import { prisma } from "../../../lib/prisma.js";
 import { sanitizeApiKeyScopes, type ApiKeyScope } from "./api-keys.crypto.js";
 
@@ -72,13 +73,24 @@ export const apiKeysRepository = {
     return toSummaryDto(created);
   },
 
-  async listKeys(merchantId: number): Promise<ApiKeySummaryDto[]> {
-    const rows = await prisma.merchantApiKey.findMany({
-      where: { merchantId },
-      orderBy: { id: "desc" },
-      select: summarySelect,
-    });
-    return rows.map(toSummaryDto);
+  async listKeys(
+    merchantId: number,
+    pagination: PaginationParams,
+  ): Promise<{ apiKeys: ApiKeySummaryDto[]; pagination: PaginationMeta }> {
+    const [total, rows] = await Promise.all([
+      prisma.merchantApiKey.count({ where: { merchantId } }),
+      prisma.merchantApiKey.findMany({
+        where: { merchantId },
+        orderBy: { id: "desc" },
+        skip: pagination.skip,
+        take: pagination.limit,
+        select: summarySelect,
+      }),
+    ]);
+    return {
+      apiKeys: rows.map(toSummaryDto),
+      pagination: buildPaginationMeta(pagination.page, pagination.limit, total),
+    };
   },
 
   async revokeKey(merchantId: number, keyId: number): Promise<ApiKeySummaryDto | null> {

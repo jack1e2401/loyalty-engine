@@ -1,12 +1,13 @@
 import { HttpError } from "../../../lib/http-error.js";
+import type { PaginationParams } from "../../../lib/pagination.js";
 import { hashPassword } from "../../../lib/password.js";
 import { getUniqueConstraintTarget } from "../../../lib/request-params.js";
 import { adminMerchantsRepository } from "./admin-merchants.repository.js";
 import type { CreateMerchantProvisionInput } from "./admin-merchants.validation.js";
 
 export const adminMerchantsService = {
-  async listMerchants() {
-    return adminMerchantsRepository.listMerchants();
+  async listMerchants(pagination: PaginationParams) {
+    return adminMerchantsRepository.listMerchants(pagination);
   },
 
   async createMerchant(input: CreateMerchantProvisionInput) {
