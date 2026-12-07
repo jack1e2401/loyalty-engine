@@ -269,6 +269,19 @@ export const engineCustomersRepository = {
     return row ? toCustomerDto(row) : null;
   },
 
+  async findByExternalId(merchantId: number, externalCustomerId: string): Promise<EngineCustomerDto | null> {
+    const row = await prisma.customer.findUnique({
+      where: {
+        merchantId_externalCustomerId: {
+          merchantId,
+          externalCustomerId,
+        },
+      },
+      select: customerSelect,
+    });
+    return row ? toCustomerDto(row) : null;
+  },
+
   async findMembership(merchantId: number, customerId: number): Promise<EngineMembershipDto | null> {
     const row = await prisma.loyaltyMembership.findFirst({
       where: {

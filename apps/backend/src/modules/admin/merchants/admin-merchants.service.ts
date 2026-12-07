@@ -38,4 +38,16 @@ export const adminMerchantsService = {
     if (!merchant) throw new HttpError(404, "MERCHANT_NOT_FOUND");
     return merchant;
   },
+
+  async getMerchantDetail(merchantId: number) {
+    const detail = await adminMerchantsRepository.getMerchantDetail(merchantId);
+    if (!detail) throw new HttpError(404, "MERCHANT_NOT_FOUND");
+    return detail;
+  },
+
+  async resetOwnerPassword(merchantId: number, newPassword: string): Promise<void> {
+    const passwordHash = await hashPassword(newPassword);
+    const updated = await adminMerchantsRepository.resetOwnerPassword(merchantId, passwordHash, new Date());
+    if (!updated) throw new HttpError(404, "MERCHANT_NOT_FOUND");
+  },
 };

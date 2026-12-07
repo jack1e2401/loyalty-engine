@@ -27,4 +27,14 @@ export const engineCustomersService = {
       membership,
     };
   },
+
+  async getCustomerMembershipByExternalId(merchantId: number, externalCustomerId: string) {
+    const customer = await engineCustomersRepository.findByExternalId(merchantId, externalCustomerId);
+    if (!customer) throw new HttpError(404, "CUSTOMER_NOT_FOUND");
+    const membership = await engineCustomersRepository.findMembership(merchantId, customer.id);
+    return {
+      enrolled: membership !== null,
+      membership,
+    };
+  },
 };

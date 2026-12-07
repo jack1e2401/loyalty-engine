@@ -1286,6 +1286,136 @@
           }
         }
       ]
+    },
+    {
+      "name": "10. Operational Polish (Detail, Password Lifecycle, API Key PATCH)",
+      "item": [
+        {
+          "name": "GET Admin Merchant A Detail & Stats",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Has stats object', () => pm.expect(pm.response.json().stats).to.be.an('object'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Admin-Key", "value": "{{adminKey}}" }],
+            "url": "{{baseUrl}}/api/admin/merchants/{{merchantAId}}"
+          }
+        },
+        {
+          "name": "PATCH Merchant A Read-Only Key (Update Name & Scopes)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Updated name', () => pm.expect(pm.response.json().apiKey.name).to.eql('MAKO Upgraded Key'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerAToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"MAKO Upgraded Key\",\n  \"scopes\": [\"customers:read\", \"programs:read\"]\n}"
+            },
+            "url": "{{baseUrl}}/api/merchant/api-keys/{{readOnlyKeyAId}}"
+          }
+        },
+        {
+          "name": "POST Owner A Resets Staff A Password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{ownerAToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newPassword\": \"StaffResetPass123!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/merchant/users/{{staffAId}}/reset-password"
+          }
+        },
+        {
+          "name": "POST Self Change Password (Staff A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{staffAToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"StaffResetPass123!\",\n  \"newPassword\": \"StaffSelfChanged123!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/change-password"
+          }
+        },
+        {
+          "name": "POST Admin Reset Owner A Password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Admin-Key", "value": "{{adminKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newPassword\": \"OwnerAdminReset123!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/merchants/{{merchantAId}}/reset-owner-password"
+          }
+        }
+      ]
     }
   ]
 }

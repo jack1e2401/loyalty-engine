@@ -58,3 +58,12 @@ export function readMerchantStatusInput(value: unknown): { isActive: boolean } {
   }
   return { isActive: input.isActive };
 }
+
+export function readResetOwnerPasswordInput(value: unknown): { newPassword: string } {
+  const input = readObject(value);
+  const keys = Object.keys(input);
+  if (keys.length !== 1 || !Object.prototype.hasOwnProperty.call(input, "newPassword")) {
+    throw new HttpError(400, "INVALID_INPUT");
+  }
+  return { newPassword: readPassword(input.newPassword, 12) };
+}

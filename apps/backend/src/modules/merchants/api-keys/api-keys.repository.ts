@@ -109,6 +109,30 @@ export const apiKeysRepository = {
     return toSummaryDto(updated);
   },
 
+  async findByIdForMerchant(merchantId: number, keyId: number): Promise<ApiKeySummaryDto | null> {
+    const existing = await prisma.merchantApiKey.findFirst({
+      where: { id: keyId, merchantId },
+      select: summarySelect,
+    });
+    return existing ? toSummaryDto(existing) : null;
+  },
+
+  async updateKey(
+    merchantId: number,
+    keyId: number,
+    data: { name?: string; scopes?: ApiKeyScope[] },
+  ): Promise<ApiKeySummaryDto> {
+    const updated = await prisma.merchantApiKey.update({
+      where: { id: keyId, merchantId },
+      data: {
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.scopes !== undefined ? { scopes: data.scopes } : {}),
+      },
+      select: summarySelect,
+    });
+    return toSummaryDto(updated);
+  },
+
   async findForVerification(keyPrefix: string) {
     return prisma.merchantApiKey.findUnique({
       where: { keyPrefix },

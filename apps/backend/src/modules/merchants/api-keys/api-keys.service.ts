@@ -7,7 +7,7 @@ import {
   retryOnKeyIdentifierCollision,
 } from "./api-keys.crypto.js";
 import { apiKeysRepository, type ApiKeySummaryDto } from "./api-keys.repository.js";
-import type { CreateApiKeyInput } from "./api-keys.validation.js";
+import type { CreateApiKeyInput, UpdateApiKeyInput } from "./api-keys.validation.js";
 
 export const apiKeysService = {
   async listKeys(
@@ -42,5 +42,15 @@ export const apiKeysService = {
     const revoked = await apiKeysRepository.revokeKey(merchantId, keyId);
     if (!revoked) throw new HttpError(404, "API_KEY_NOT_FOUND");
     return revoked;
+  },
+
+  async updateKey(merchantId: number, keyId: number, input: UpdateApiKeyInput): Promise<ApiKeySummaryDto> {
+    const existing = await apiKeysRepository.findByIdForMerchant(merchantId, keyId);
+    if (!existing) throw new HttpError(404, "API_KEY_NOT_FOUND");
+    if (existing.revokedAt !== null) throw new HttpError(409, "API_KEY_REVOKED");
+    if (existing.expiresAt !== null && new Date(existing.expiresAt) <= new Date()) {
+      throw new HttpError(409, "API_KEY_EXPIRED");
+    }
+    return apiKeysRepository.updateKey(merchantId, keyId, input);
   },
 };

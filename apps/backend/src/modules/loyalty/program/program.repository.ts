@@ -31,6 +31,7 @@ export interface ProgramViewDto {
   };
   pendingConfig: LoyaltyProgramConfig | null;
   activationMode: ActivationMode;
+  tierMemberCounts: Record<string, number>;
 }
 
 export interface PolicyVersionSummaryDto {
@@ -98,6 +99,7 @@ function toProgramViewDto(
   programId: number,
   activeVersion: LoadedVersion,
   pendingConfig: Prisma.JsonValue | null,
+  tierMemberCounts: Record<string, number>,
 ): ProgramViewDto {
   const activeConfig = versionToConfig(activeVersion);
   return {
@@ -109,7 +111,37 @@ function toProgramViewDto(
     },
     pendingConfig: (pendingConfig as LoyaltyProgramConfig | null) ?? null,
     activationMode: activeConfig.season.enabled ? "SEASONAL_RESET" : "APPLY_NOW",
+    tierMemberCounts,
   };
+}
+
+async function computeTierMemberCounts(
+  db: Prisma.TransactionClient | typeof prisma,
+  programId: number,
+  activeVersion: LoadedVersion,
+): Promise<Record<string, number>> {
+  if (activeVersion.qualificationMode === "NONE" || activeVersion.tiers.length === 0) {
+    return {};
+  }
+  const counts: Record<string, number> = {};
+  const codeById = new Map<number, string>();
+  for (const tier of activeVersion.tiers) {
+    counts[tier.code] = 0;
+    codeById.set(tier.id, tier.code);
+  }
+  const grouped = await db.loyaltyMembership.groupBy({
+    by: ["tierId"],
+    where: { programId, tierId: { not: null } },
+    _count: { _all: true },
+  });
+  for (const row of grouped) {
+    if (row.tierId === null) continue;
+    const code = codeById.get(row.tierId);
+    if (code !== undefined) {
+      counts[code] = row._count._all;
+    }
+  }
+  return counts;
 }
 
 async function createVersionInTx(
@@ -183,7 +215,8 @@ export const loyaltyProgramRepository = {
       },
     });
     if (!program || !program.activeVersion) return null;
-    return toProgramViewDto(program.id, program.activeVersion, program.pendingConfig);
+    const counts = await computeTierMemberCounts(prisma, program.id, program.activeVersion);
+    return toProgramViewDto(program.id, program.activeVersion, program.pendingConfig, counts);
   },
 
   async upsertProgram(
@@ -222,7 +255,8 @@ export const loyaltyProgramRepository = {
         where: { id: program.id },
         data: { activeVersionId: v1.id },
       });
-      return toProgramViewDto(program.id, v1, null);
+      const counts = await computeTierMemberCounts(tx, program.id, v1);
+      return toProgramViewDto(program.id, v1, null, counts);
     });
   },
 
@@ -260,7 +294,8 @@ export const loyaltyProgramRepository = {
         where: { id: program.id },
         data: { pendingConfig: config as unknown as Prisma.InputJsonValue },
       });
-      return toProgramViewDto(updated.id, program.activeVersion, updated.pendingConfig);
+      const counts = await computeTierMemberCounts(tx, program.id, program.activeVersion);
+      return toProgramViewDto(updated.id, program.activeVersion, updated.pendingConfig, counts);
     });
   },
 
@@ -277,7 +312,8 @@ export const loyaltyProgramRepository = {
       data: { pendingConfig: Prisma.JsonNull },
       include: { activeVersion: { include: versionInclude } },
     });
-    return toProgramViewDto(updated.id, updated.activeVersion!, updated.pendingConfig);
+    const counts = await computeTierMemberCounts(prisma, updated.id, updated.activeVersion!);
+    return toProgramViewDto(updated.id, updated.activeVersion!, updated.pendingConfig, counts);
   },
 
   async applyPending(merchantId: number): Promise<ProgramViewDto> {
@@ -316,7 +352,8 @@ export const loyaltyProgramRepository = {
           where: { id: program.id },
           data: { pendingConfig: Prisma.JsonNull },
         });
-        return toProgramViewDto(program.id, program.activeVersion, null);
+        const counts = await computeTierMemberCounts(tx, program.id, program.activeVersion);
+        return toProgramViewDto(program.id, program.activeVersion, null, counts);
       }
 
       const inUseCodes = await getInUseTierCodesInTx(tx, program.id, program.activeVersion);
@@ -355,7 +392,8 @@ export const loyaltyProgramRepository = {
         },
       });
 
-      return toProgramViewDto(program.id, newVersion, null);
+      const counts = await computeTierMemberCounts(tx, program.id, newVersion);
+      return toProgramViewDto(program.id, newVersion, null, counts);
     });
   },
 

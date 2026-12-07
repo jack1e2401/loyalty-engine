@@ -133,4 +133,26 @@ export const authRepository = {
       merchantIsActive: merchant?.isActive ?? null,
     };
   },
+
+  async findPasswordHashByUserId(userId: number): Promise<string | null> {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { passwordHash: true },
+    });
+    return user?.passwordHash ?? null;
+  },
+
+  async changePasswordAndRevokeSessions(userId: number, passwordHash: string, now = new Date()): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash },
+        select: { id: true },
+      });
+      await tx.refreshSession.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+    });
+  },
 };

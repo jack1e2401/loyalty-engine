@@ -1,8 +1,9 @@
 import type { Request, RequestHandler, Response } from "express";
 import { env } from "../../../config/env.js";
 import { HttpError } from "../../../lib/http-error.js";
+import { getUserPermissions } from "../../../lib/permissions.js";
 import { authService } from "./auth.service.js";
-import { readLogin } from "./auth.validation.js";
+import { readChangePassword, readLogin } from "./auth.validation.js";
 import {
   getRefreshCookieOptions,
   parseRefreshTokenCookie,
@@ -53,5 +54,17 @@ export const logout: RequestHandler = async (request, response) => {
 };
 
 export const getMe: RequestHandler = (_request, response) => {
-  response.json({ user: response.locals.user });
+  const user = response.locals.user;
+  response.json({
+    user,
+    permissions: Array.from(getUserPermissions(user)),
+  });
+};
+
+export const changePassword: RequestHandler = async (request, response) => {
+  assertTrustedOrigin(request);
+  const input = readChangePassword(request.body);
+  await authService.changePassword(response.locals.user.id, input);
+  clearRefreshCookie(response);
+  response.status(204).end();
 };

@@ -43,4 +43,19 @@ export const merchantUsersService = {
     }
     return merchantUsersRepository.updateUserStatus(merchantId, target.id, accountStatus);
   },
+
+  async resetUserPassword(
+    merchantId: number,
+    actorUserId: number,
+    targetUserId: number,
+    newPassword: string,
+  ): Promise<void> {
+    const target = await merchantUsersRepository.findUserInMerchant(merchantId, targetUserId);
+    if (!target) throw new HttpError(404, "USER_NOT_FOUND");
+    if (target.isOwner || target.id === actorUserId) {
+      throw new HttpError(403, "CANNOT_MODIFY_OWNER_STATUS");
+    }
+    const passwordHash = await hashPassword(newPassword);
+    await merchantUsersRepository.resetUserPassword(merchantId, target.id, passwordHash, new Date());
+  },
 };

@@ -126,4 +126,18 @@ export const merchantUsersRepository = {
     });
     return toUserDto(updated, merchant?.ownerId ?? -1);
   },
+
+  async resetUserPassword(merchantId: number, userId: number, passwordHash: string, now = new Date()): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId, merchantId },
+        data: { passwordHash },
+        select: { id: true },
+      });
+      await tx.refreshSession.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+    });
+  },
 };

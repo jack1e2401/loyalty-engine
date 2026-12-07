@@ -352,6 +352,34 @@
               "path": ["api", "merchant", "loyalty", "program", "versions", "1"]
             }
           }
+        },
+        {
+          "name": "1.9 List Loyalty Memberships (Paginated + Filter)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Memberships listed (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Has memberships array', () => pm.expect(pm.response.json().memberships).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/merchant/loyalty/memberships?page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "merchant", "loyalty", "memberships"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            }
+          }
         }
       ]
     },
@@ -437,6 +465,30 @@
               "raw": "{{baseUrl}}/api/engine/v1/customers/{{customerId}}/membership",
               "host": ["{{baseUrl}}"],
               "path": ["api", "engine", "v1", "customers", "{{customerId}}", "membership"]
+            }
+          }
+        },
+        {
+          "name": "2.4 Get Customer Membership By External ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('External lookup succeeded (200)', () => pm.response.to.have.status(200));",
+                  "pm.test('Enrolled is true', () => pm.expect(pm.response.json().enrolled).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/engine/v1/customers/by-external/CUS-PHASE2-001/membership",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "engine", "v1", "customers", "by-external", "CUS-PHASE2-001", "membership"]
             }
           }
         }

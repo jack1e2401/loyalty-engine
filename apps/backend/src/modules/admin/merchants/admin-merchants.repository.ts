@@ -8,6 +8,25 @@ export interface AdminMerchantListItem extends MerchantDto {
   createdAt: string;
 }
 
+export interface AdminMerchantDetailDto {
+  merchant: MerchantDto & { createdAt: string; updatedAt: string };
+  owner: {
+    id: number;
+    email: string;
+    name: string | null;
+    phone: string | null;
+    accountStatus: UserDto["accountStatus"];
+  };
+  stats: {
+    staffCount: number;
+    activeApiKeyCount: number;
+    customerCount: number;
+    membershipCount: number;
+    hasLoyaltyProgram: boolean;
+    activePolicyVersion: number | null;
+  };
+}
+
 export const adminMerchantsRepository = {
   async createMerchantWithOwner(
     input: Omit<CreateMerchantProvisionInput, "password"> & { passwordHash: string },
@@ -99,6 +118,84 @@ export const adminMerchantsRepository = {
       where: { id: merchantId },
       data: { isActive },
       select: { id: true, name: true, slug: true, isActive: true },
+    });
+  },
+
+  async getMerchantDetail(merchantId: number): Promise<AdminMerchantDetailDto | null> {
+    const row = await prisma.merchant.findUnique({
+      where: { id: merchantId },
+      select: {
+        id: true,
+        ownerId: true,
+        name: true,
+        slug: true,
+        isActive: true,
+        createdAt: true,
+        updatedAt: true,
+        owner: { select: { id: true, email: true, name: true, phone: true, accountStatus: true } },
+      },
+    });
+    if (!row) return null;
+
+    const now = new Date();
+    const [staffCount, activeApiKeyCount, customerCount, program] = await Promise.all([
+      prisma.user.count({ where: { merchantId, id: { not: row.ownerId } } }),
+      prisma.merchantApiKey.count({
+        where: {
+          merchantId,
+          revokedAt: null,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+      }),
+      prisma.customer.count({ where: { merchantId } }),
+      prisma.loyaltyProgram.findUnique({
+        where: { merchantId },
+        select: {
+          activeVersion: { select: { version: true } },
+          _count: { select: { memberships: true } },
+        },
+      }),
+    ]);
+
+    return {
+      merchant: {
+        id: row.id,
+        name: row.name,
+        slug: row.slug,
+        isActive: row.isActive,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      },
+      owner: row.owner,
+      stats: {
+        staffCount,
+        activeApiKeyCount,
+        customerCount,
+        membershipCount: program?._count.memberships ?? 0,
+        hasLoyaltyProgram: program !== null,
+        activePolicyVersion: program?.activeVersion?.version ?? null,
+      },
+    };
+  },
+
+  async resetOwnerPassword(merchantId: number, passwordHash: string, now = new Date()): Promise<boolean> {
+    return prisma.$transaction(async (tx) => {
+      const merchant = await tx.merchant.findUnique({
+        where: { id: merchantId },
+        select: { ownerId: true },
+      });
+      if (!merchant) return false;
+
+      await tx.user.update({
+        where: { id: merchant.ownerId },
+        data: { passwordHash },
+        select: { id: true },
+      });
+      await tx.refreshSession.updateMany({
+        where: { userId: merchant.ownerId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      return true;
     });
   },
 };

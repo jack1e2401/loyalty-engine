@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { signAccessToken } from "../../../lib/access-token.js";
 import { HttpError } from "../../../lib/http-error.js";
-import { verifyPassword } from "../../../lib/password.js";
+import { hashPassword, verifyPassword } from "../../../lib/password.js";
 import { withTransactionRetry } from "../../../lib/prisma-transaction.js";
 import { authRepository } from "./auth.repository.js";
 import type { Credentials, UserDto } from "./auth.types.js";
@@ -96,5 +96,14 @@ export const authService = {
     if (current) {
       await authRepository.revokeRefreshFamily(current.familyId, new Date());
     }
+  },
+
+  async changePassword(userId: number, input: { currentPassword: string; newPassword: string }): Promise<void> {
+    const currentHash = await authRepository.findPasswordHashByUserId(userId);
+    if (!currentHash || !(await verifyPassword(input.currentPassword, currentHash))) {
+      throw new HttpError(401, "INVALID_CREDENTIALS");
+    }
+    const newHash = await hashPassword(input.newPassword);
+    await authRepository.changePasswordAndRevokeSessions(userId, newHash, new Date());
   },
 };

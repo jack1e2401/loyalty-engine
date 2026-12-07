@@ -9,7 +9,10 @@ import {
   retryOnKeyIdentifierCollision,
   verifyApiKeySecret,
 } from "../../../../../apps/backend/src/modules/merchants/api-keys/api-keys.crypto.js";
-import { readCreateApiKeyInput } from "../../../../../apps/backend/src/modules/merchants/api-keys/api-keys.validation.js";
+import {
+  readCreateApiKeyInput,
+  readUpdateApiKeyInput,
+} from "../../../../../apps/backend/src/modules/merchants/api-keys/api-keys.validation.js";
 
 describe("merchant API keys", () => {
   it("exposes centralized API_KEY_SCOPE constants matching API_KEY_SCOPES", () => {
@@ -85,6 +88,31 @@ describe("merchant API keys", () => {
           scopes: [API_KEY_SCOPE.CUSTOMERS_READ],
           expiresAt: "2020-01-01T00:00:00Z",
         }),
+      (err) => err instanceof HttpError && err.statusCode === 400,
+    );
+  });
+
+  it("validates PATCH API key payloads", () => {
+    const partial = readUpdateApiKeyInput({ name: "  Updated Key  " });
+    assert.deepEqual(partial, { name: "Updated Key" });
+
+    const withScopes = readUpdateApiKeyInput({
+      scopes: [API_KEY_SCOPE.CUSTOMERS_READ, API_KEY_SCOPE.PROGRAMS_READ, API_KEY_SCOPE.CUSTOMERS_READ],
+    });
+    assert.deepEqual(withScopes, {
+      scopes: [API_KEY_SCOPE.CUSTOMERS_READ, API_KEY_SCOPE.PROGRAMS_READ],
+    });
+
+    assert.throws(
+      () => readUpdateApiKeyInput({}),
+      (err) => err instanceof HttpError && err.statusCode === 400,
+    );
+    assert.throws(
+      () => readUpdateApiKeyInput({ scopes: [] }),
+      (err) => err instanceof HttpError && err.statusCode === 400,
+    );
+    assert.throws(
+      () => readUpdateApiKeyInput({ name: "Ok", extra: true }),
       (err) => err instanceof HttpError && err.statusCode === 400,
     );
   });

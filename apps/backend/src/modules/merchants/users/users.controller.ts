@@ -2,7 +2,11 @@ import type { RequestHandler } from "express";
 import { readPaginationQuery } from "../../../lib/pagination.js";
 import { readRouteId } from "../../../lib/request-params.js";
 import { merchantUsersService } from "./users.service.js";
-import { readCreateMerchantUserInput, readMerchantUserStatusInput } from "./users.validation.js";
+import {
+  readCreateMerchantUserInput,
+  readMerchantUserStatusInput,
+  readResetUserPasswordInput,
+} from "./users.validation.js";
 
 export const listMerchantUsers: RequestHandler = async (request, response) => {
   const merchantId = response.locals.user.merchantId!;
@@ -29,4 +33,12 @@ export const updateMerchantUserStatus: RequestHandler = async (request, response
     accountStatus,
   );
   response.json({ user });
+};
+
+export const resetMerchantUserPassword: RequestHandler = async (request, response) => {
+  const actor = response.locals.user;
+  const targetUserId = readRouteId(request.params.id);
+  const { newPassword } = readResetUserPasswordInput(request.body);
+  await merchantUsersService.resetUserPassword(actor.merchantId!, actor.id, targetUserId, newPassword);
+  response.status(204).end();
 };

@@ -42,3 +42,12 @@ export function readMerchantUserStatusInput(value: unknown): { accountStatus: Ac
   }
   return { accountStatus: input.accountStatus };
 }
+
+export function readResetUserPasswordInput(value: unknown): { newPassword: string } {
+  const input = readObject(value);
+  const keys = Object.keys(input);
+  if (keys.length !== 1 || !Object.prototype.hasOwnProperty.call(input, "newPassword")) {
+    throw new HttpError(400, "INVALID_INPUT");
+  }
+  return { newPassword: readPassword(input.newPassword, 12) };
+}

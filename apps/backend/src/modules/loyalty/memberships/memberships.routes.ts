@@ -1,0 +1,152 @@
+import { Router } from "express";
+import { FixedDecimal } from "../../../lib/decimal.js";
+import { HttpError } from "../../../lib/http-error.js";
+import { buildPaginationMeta, readPaginationQuery, type PaginationMeta } from "../../../lib/pagination.js";
+import { PERMISSION } from "../../../lib/permissions.js";
+import { prisma } from "../../../lib/prisma.js";
+import { authenticate, requirePermission } from "../../../middleware/auth.js";
+
+export interface MerchantMembershipListItemDto {
+  id: number;
+  programId: number;
+  customerId: number;
+  joinedAt: string;
+  customer: {
+    id: number;
+    externalCustomerId: string;
+    email: string | null;
+    phone: string | null;
+    displayName: string | null;
+  };
+  tier: {
+    id: number;
+    code: string;
+    name: string;
+    threshold: string;
+    multiplier: string;
+    color: string | null;
+    icon: string | null;
+  } | null;
+}
+
+function readMembershipFilters(query: Record<string, unknown>): {
+  tierCode?: string;
+  search?: string;
+} {
+  let tierCode: string | undefined;
+  if (query.tierCode !== undefined) {
+    if (typeof query.tierCode !== "string") throw new HttpError(400, "INVALID_INPUT");
+    const trimmed = query.tierCode.trim().toUpperCase();
+    if (trimmed.length > 0) {
+      if (!/^[A-Z0-9_-]{1,64}$/.test(trimmed)) throw new HttpError(400, "INVALID_INPUT");
+      tierCode = trimmed;
+    }
+  }
+
+  let search: string | undefined;
+  if (query.search !== undefined) {
+    if (typeof query.search !== "string") throw new HttpError(400, "INVALID_INPUT");
+    const trimmed = query.search.trim();
+    if (trimmed.length > 191) throw new HttpError(400, "INVALID_INPUT");
+    if (trimmed.length > 0) search = trimmed;
+  }
+
+  return {
+    ...(tierCode ? { tierCode } : {}),
+    ...(search ? { search } : {}),
+  };
+}
+
+export const loyaltyMembershipRoutes = Router();
+
+loyaltyMembershipRoutes.get(
+  "/",
+  authenticate,
+  requirePermission(PERMISSION.LOYALTY_PROGRAM_READ),
+  async (request, response) => {
+    const merchantId = response.locals.user.merchantId!;
+    const query = request.query as Record<string, unknown>;
+    const pagination = readPaginationQuery(query);
+    const filters = readMembershipFilters(query);
+
+    const program = await prisma.loyaltyProgram.findUnique({
+      where: { merchantId },
+      select: { id: true },
+    });
+    if (!program) {
+      throw new HttpError(404, "PROGRAM_NOT_CONFIGURED");
+    }
+
+    const where = {
+      programId: program.id,
+      customer: {
+        merchantId,
+        ...(filters.search
+          ? {
+              OR: [
+                { externalCustomerId: { contains: filters.search } },
+                { email: { contains: filters.search } },
+                { phone: { contains: filters.search } },
+                { displayName: { contains: filters.search } },
+              ],
+            }
+          : {}),
+      },
+      ...(filters.tierCode ? { tier: { is: { code: filters.tierCode } } } : {}),
+    };
+
+    const [total, rows] = await Promise.all([
+      prisma.loyaltyMembership.count({ where }),
+      prisma.loyaltyMembership.findMany({
+        where,
+        orderBy: { id: "desc" },
+        skip: pagination.skip,
+        take: pagination.limit,
+        include: {
+          customer: {
+            select: {
+              id: true,
+              externalCustomerId: true,
+              email: true,
+              phone: true,
+              displayName: true,
+            },
+          },
+          tier: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              threshold: true,
+              multiplier: true,
+              color: true,
+              icon: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    const memberships: MerchantMembershipListItemDto[] = rows.map((row) => ({
+      id: row.id,
+      programId: row.programId,
+      customerId: row.customerId,
+      joinedAt: row.joinedAt.toISOString(),
+      customer: row.customer,
+      tier: row.tier
+        ? {
+            id: row.tier.id,
+            code: row.tier.code,
+            name: row.tier.name,
+            threshold: FixedDecimal.parse(row.tier.threshold.toString()).toString(),
+            multiplier: FixedDecimal.parse(row.tier.multiplier.toString()).toString(),
+            color: row.tier.color,
+            icon: row.tier.icon,
+          }
+        : null,
+    }));
+
+    const paginationMeta: PaginationMeta = buildPaginationMeta(pagination.page, pagination.limit, total);
+    response.json({ memberships, pagination: paginationMeta });
+  },
+);

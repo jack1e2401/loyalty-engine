@@ -45,3 +45,49 @@ export function readCreateApiKeyInput(value: unknown): CreateApiKeyInput {
     ...(expiresAt ? { expiresAt } : {}),
   };
 }
+
+export interface UpdateApiKeyInput {
+  name?: string;
+  scopes?: ApiKeyScope[];
+}
+
+export function readUpdateApiKeyInput(value: unknown): UpdateApiKeyInput {
+  const input = readObject(value);
+  const allowed = new Set(["name", "scopes"]);
+  const keys = Object.keys(input);
+  if (keys.length === 0 || keys.some((key) => !allowed.has(key))) {
+    throw new HttpError(400, "INVALID_INPUT");
+  }
+
+  let name: string | undefined;
+  if (input.name !== undefined) {
+    if (typeof input.name !== "string") throw new HttpError(400, "INVALID_INPUT");
+    const trimmed = input.name.trim();
+    if (trimmed.length < 1 || trimmed.length > 100) {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    name = trimmed;
+  }
+
+  let scopes: ApiKeyScope[] | undefined;
+  if (input.scopes !== undefined) {
+    if (!Array.isArray(input.scopes) || input.scopes.length === 0) {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    const parsed = new Set<ApiKeyScope>();
+    for (const scope of input.scopes) {
+      if (!isValidApiKeyScope(scope)) throw new HttpError(400, "INVALID_INPUT");
+      parsed.add(scope);
+    }
+    scopes = Array.from(parsed);
+  }
+
+  if (name === undefined && scopes === undefined) {
+    throw new HttpError(400, "INVALID_INPUT");
+  }
+
+  return {
+    ...(name !== undefined ? { name } : {}),
+    ...(scopes !== undefined ? { scopes } : {}),
+  };
+}

@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
+import { HttpError } from "../../../lib/http-error.js";
 import { readPaginationQuery } from "../../../lib/pagination.js";
-import { readRouteId } from "../../../lib/request-params.js";
+import { hasControlCharacters, readRouteId } from "../../../lib/request-params.js";
 import { engineCustomersService } from "./customers.service.js";
 import { readCustomerLookupQuery, readIdentifyCustomerInput } from "./customers.validation.js";
 
@@ -31,5 +32,16 @@ export const getCustomerMembership: RequestHandler = async (request, response) =
   const merchantId = response.locals.apiKey!.merchantId;
   const customerId = readRouteId(request.params.id);
   const result = await engineCustomersService.getCustomerMembership(merchantId, customerId);
+  response.json(result);
+};
+
+export const getCustomerMembershipByExternalId: RequestHandler = async (request, response) => {
+  const merchantId = response.locals.apiKey!.merchantId;
+  const rawExternalId = request.params.externalCustomerId;
+  const externalCustomerId = typeof rawExternalId === "string" ? rawExternalId.trim() : "";
+  if (externalCustomerId.length < 1 || externalCustomerId.length > 191 || hasControlCharacters(externalCustomerId)) {
+    throw new HttpError(400, "INVALID_INPUT");
+  }
+  const result = await engineCustomersService.getCustomerMembershipByExternalId(merchantId, externalCustomerId);
   response.json(result);
 };
