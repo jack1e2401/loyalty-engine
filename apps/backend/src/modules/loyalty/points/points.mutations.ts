@@ -5,7 +5,7 @@ import { assertWithinDecimal38_12 } from "./points.decimal.js";
 import { computePointRequestHash } from "./points.hash.js";
 import { consumeLotsFifoInTx } from "./points.lots.js";
 import { lockActiveLotsFifo, mapLedgerToMutationResult } from "./points.repository.js";
-import { runWalletMutation, type WalletMutationContext } from "./points.tx.js";
+import { executeWalletMutationInTx, runWalletMutation, type WalletMutationContext } from "./points.tx.js";
 import type {
   AdjustPointsInput,
   BurnPointsInput,
@@ -194,10 +194,7 @@ async function debitWalletFifoInTx(
   );
 }
 
-export async function earnPoints(
-  input: EarnPointsInput,
-  hooks?: PointEngineHooks,
-): Promise<PointMutationResult> {
+function buildEarnTxParams(input: EarnPointsInput, hooks?: PointEngineHooks) {
   if (!input.amount.isPositive()) {
     throw new HttpError(400, "INVALID_POINT_AMOUNT");
   }
@@ -211,14 +208,14 @@ export async function earnPoints(
     referenceId: input.referenceId,
   });
 
-  return runWalletMutation({
+  return {
     merchantId: input.merchantId,
     customerId: input.customerId,
     idempotencyKey: input.idempotencyKey,
     requestHash,
     createWalletIfMissing: true,
     hooks,
-    execute: (ctx) =>
+    execute: (ctx: WalletMutationContext) =>
       creditWalletWithNewLotInTx(ctx, {
         merchantId: input.merchantId,
         customerId: input.customerId,
@@ -232,7 +229,22 @@ export async function earnPoints(
         actor: input.actor,
         callerMetadata: input.callerMetadata,
       }),
-  });
+  };
+}
+
+export async function earnPointsInTx(
+  tx: Prisma.TransactionClient,
+  input: EarnPointsInput,
+  hooks?: PointEngineHooks,
+): Promise<PointMutationResult> {
+  return executeWalletMutationInTx(tx, buildEarnTxParams(input, hooks));
+}
+
+export async function earnPoints(
+  input: EarnPointsInput,
+  hooks?: PointEngineHooks,
+): Promise<PointMutationResult> {
+  return runWalletMutation(buildEarnTxParams(input, hooks));
 }
 
 export async function burnPoints(

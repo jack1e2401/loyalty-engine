@@ -206,6 +206,32 @@ async function getInUseTierCodesInTx(
   return activeVersion.tiers.filter((t) => usedIds.has(t.id)).map((t) => t.code);
 }
 
+export async function findActiveProgramPolicyInTx(
+  tx: Prisma.TransactionClient,
+  merchantId: number,
+): Promise<{
+  programId: number;
+  version: number;
+  expirationMode: ExpirationMode;
+  expiryDays: number | null;
+  config: LoyaltyProgramConfig;
+} | null> {
+  const program = await tx.loyaltyProgram.findUnique({
+    where: { merchantId },
+    include: {
+      activeVersion: { include: versionInclude },
+    },
+  });
+  if (!program || !program.activeVersion) return null;
+  return {
+    programId: program.id,
+    version: program.activeVersion.version,
+    expirationMode: program.activeVersion.expirationMode as ExpirationMode,
+    expiryDays: program.activeVersion.expiryDays,
+    config: versionToConfig(program.activeVersion),
+  };
+}
+
 export const loyaltyProgramRepository = {
   async findByMerchantId(merchantId: number): Promise<ProgramViewDto | null> {
     const program = await prisma.loyaltyProgram.findUnique({

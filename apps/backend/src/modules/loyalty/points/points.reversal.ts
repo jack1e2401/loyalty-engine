@@ -15,7 +15,7 @@ import {
   type LockedLedgerRow,
   type LockedLot,
 } from "./points.repository.js";
-import { runWalletMutation, type WalletMutationContext } from "./points.tx.js";
+import { executeWalletMutationInTx, runWalletMutation, type WalletMutationContext } from "./points.tx.js";
 import type {
   PointAllocationItem,
   PointDebtAllocationItem,
@@ -274,10 +274,7 @@ async function reverseBurnInTx(
   );
 }
 
-export async function reversePoints(
-  input: ReversePointsInput,
-  hooks?: PointEngineHooks,
-): Promise<PointMutationResult> {
+function buildReverseTxParams(input: ReversePointsInput, hooks?: PointEngineHooks) {
   const requestHash = computePointRequestHash({
     operation: "REVERSE",
     customerId: input.customerId,
@@ -287,7 +284,7 @@ export async function reversePoints(
     reason: input.reason,
   });
 
-  return runWalletMutation({
+  return {
     merchantId: input.merchantId,
     customerId: input.customerId,
     idempotencyKey: input.idempotencyKey,
@@ -296,7 +293,7 @@ export async function reversePoints(
     missingWalletError: new HttpError(404, "LEDGER_NOT_FOUND"),
     reversalOfId: input.originalLedgerId,
     hooks,
-    execute: async (ctx) => {
+    execute: async (ctx: WalletMutationContext) => {
       const original = await findLedgerByIdLocked(
         ctx.tx,
         input.merchantId,
@@ -320,5 +317,20 @@ export async function reversePoints(
       }
       throw new HttpError(400, "REVERSAL_NOT_SUPPORTED");
     },
-  });
+  };
+}
+
+export async function reversePointsInTx(
+  tx: Prisma.TransactionClient,
+  input: ReversePointsInput,
+  hooks?: PointEngineHooks,
+): Promise<PointMutationResult> {
+  return executeWalletMutationInTx(tx, buildReverseTxParams(input, hooks));
+}
+
+export async function reversePoints(
+  input: ReversePointsInput,
+  hooks?: PointEngineHooks,
+): Promise<PointMutationResult> {
+  return runWalletMutation(buildReverseTxParams(input, hooks));
 }

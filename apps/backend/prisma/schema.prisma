@@ -64,6 +64,7 @@ model Merchant {
   loyaltyProgram LoyaltyProgram?
   pointWallets   PointWallet[]
   pointLedgers   PointLedger[]
+  loyaltyEvents  LoyaltyEvent[]
 }
 
 model MerchantApiKey {
@@ -99,6 +100,7 @@ model Customer {
   merchant           Merchant           @relation(fields: [merchantId], references: [id])
   membership         LoyaltyMembership?
   pointWallet        PointWallet?
+  loyaltyEvents      LoyaltyEvent[]
 
   @@unique([merchantId, id])
   @@unique([merchantId, externalCustomerId])
@@ -276,4 +278,37 @@ model PointLot {
   @@unique([walletId, earnLedgerId])
   @@index([walletId, earnedAt, id])
   @@index([expiresAt, id])
+}
+
+enum LoyaltyEventType {
+  ORDER_PAID
+  ORDER_REFUNDED
+}
+
+enum LoyaltyEventStatus {
+  PROCESSED
+  NO_OP
+}
+
+model LoyaltyEvent {
+  id          Int                @id @default(autoincrement())
+  merchantId  Int
+  customerId  Int
+  eventId     String             @db.VarChar(128)
+  type        LoyaltyEventType
+  orderId     String             @db.VarChar(128)
+  payloadHash String             @db.Char(64)
+  payload     Json
+  status      LoyaltyEventStatus
+  ledgerId    Int?
+  result      Json
+  occurredAt  DateTime
+  receivedAt  DateTime           @default(now())
+  processedAt DateTime
+  merchant    Merchant           @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  customer    Customer           @relation(fields: [merchantId, customerId], references: [merchantId, id], onDelete: Restrict)
+
+  @@unique([merchantId, eventId])
+  @@unique([merchantId, type, orderId])
+  @@index([merchantId, customerId])
 }

@@ -67,6 +67,60 @@ export function delayWithJitter(attempt: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export interface WalletMutationTxParams {
+  merchantId: number;
+  customerId: number;
+  idempotencyKey: string;
+  requestHash: string;
+  createWalletIfMissing: boolean;
+  missingWalletError?: HttpError;
+  hooks?: PointEngineHooks;
+  execute: (ctx: WalletMutationContext) => Promise<PointMutationResult>;
+}
+
+/**
+ * Executes a single wallet mutation inside an already-open Prisma transaction.
+ * Does not catch concurrency/unique errors so an outer transaction can roll back and retry.
+ */
+export async function executeWalletMutationInTx(
+  tx: Prisma.TransactionClient,
+  params: WalletMutationTxParams,
+): Promise<PointMutationResult> {
+  const wallet = await lockWalletForUpdate(
+    tx,
+    params.merchantId,
+    params.customerId,
+    params.createWalletIfMissing,
+  );
+
+  const existing = await findLedgerByIdempotencyKeyLocked(
+    tx,
+    params.merchantId,
+    params.idempotencyKey,
+  );
+  if (existing) {
+    const sameWallet = wallet !== null && existing.walletId === wallet.id;
+    if (existing.requestHash === params.requestHash && sameWallet) {
+      return mapLedgerToMutationResult(existing, params.customerId, true);
+    }
+    throw new HttpError(409, "IDEMPOTENCY_CONFLICT");
+  }
+
+  if (!wallet) {
+    throw params.missingWalletError ?? new HttpError(409, "INSUFFICIENT_POINTS");
+  }
+
+  const effectiveNow = params.hooks?.now ? params.hooks.now() : new Date();
+  await sweepExpiredLotsInTx(tx, wallet, effectiveNow);
+
+  const mutationResult = await params.execute({ tx, wallet, effectiveNow });
+
+  if (params.hooks?.afterMutationWrites) {
+    await params.hooks.afterMutationWrites();
+  }
+  return mutationResult;
+}
+
 /**
  * Shared mutation runner with:
  * - Pre-transaction customer ownership check (avoiding premature REPEATABLE READ snapshot)
@@ -92,41 +146,7 @@ export async function runWalletMutation(params: {
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
       return await prisma.$transaction(
-        async (tx) => {
-          const wallet = await lockWalletForUpdate(
-            tx,
-            params.merchantId,
-            params.customerId,
-            params.createWalletIfMissing,
-          );
-
-          const existing = await findLedgerByIdempotencyKeyLocked(
-            tx,
-            params.merchantId,
-            params.idempotencyKey,
-          );
-          if (existing) {
-            const sameWallet = wallet !== null && existing.walletId === wallet.id;
-            if (existing.requestHash === params.requestHash && sameWallet) {
-              return mapLedgerToMutationResult(existing, params.customerId, true);
-            }
-            throw new HttpError(409, "IDEMPOTENCY_CONFLICT");
-          }
-
-          if (!wallet) {
-            throw params.missingWalletError ?? new HttpError(409, "INSUFFICIENT_POINTS");
-          }
-
-          const effectiveNow = params.hooks?.now ? params.hooks.now() : new Date();
-          await sweepExpiredLotsInTx(tx, wallet, effectiveNow);
-
-          const mutationResult = await params.execute({ tx, wallet, effectiveNow });
-
-          if (params.hooks?.afterMutationWrites) {
-            await params.hooks.afterMutationWrites();
-          }
-          return mutationResult;
-        },
+        (tx) => executeWalletMutationInTx(tx, params),
         { maxWait: TX_MAX_WAIT_MS, timeout: TX_TIMEOUT_MS },
       );
     } catch (error) {

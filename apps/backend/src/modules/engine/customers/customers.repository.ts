@@ -167,51 +167,57 @@ async function ensureMembershipInTx(
   return toMembershipDto(createdMembership);
 }
 
+export async function identifyCustomerInTx(
+  tx: Prisma.TransactionClient,
+  merchantId: number,
+  input: IdentifyCustomerInput,
+): Promise<{ customer: EngineCustomerDto; created: boolean; membership: EngineMembershipDto | null }> {
+  const existing = await tx.customer.findUnique({
+    where: {
+      merchantId_externalCustomerId: {
+        merchantId,
+        externalCustomerId: input.externalCustomerId,
+      },
+    },
+    select: customerSelect,
+  });
+
+  if (!existing) {
+    const created = await tx.customer.create({
+      data: {
+        merchantId,
+        externalCustomerId: input.externalCustomerId,
+        email: input.email ?? null,
+        phone: input.phone ?? null,
+        displayName: input.displayName ?? null,
+        ...(input.metadata !== undefined
+          ? { metadata: input.metadata === null ? Prisma.JsonNull : input.metadata }
+          : {}),
+      },
+      select: customerSelect,
+    });
+    const membership = await ensureMembershipInTx(tx, merchantId, created.id);
+    return { customer: toCustomerDto(created), created: true, membership };
+  }
+
+  const updateData = buildUpdateData(input);
+  const customerRow =
+    Object.keys(updateData).length === 0
+      ? existing
+      : await tx.customer.update({
+          where: { id: existing.id, merchantId },
+          data: updateData,
+          select: customerSelect,
+        });
+  const membership = await ensureMembershipInTx(tx, merchantId, customerRow.id);
+  return { customer: toCustomerDto(customerRow), created: false, membership };
+}
+
 async function identifyOnce(
   merchantId: number,
   input: IdentifyCustomerInput,
 ): Promise<{ customer: EngineCustomerDto; created: boolean; membership: EngineMembershipDto | null }> {
-  return prisma.$transaction(async (tx) => {
-    const existing = await tx.customer.findUnique({
-      where: {
-        merchantId_externalCustomerId: {
-          merchantId,
-          externalCustomerId: input.externalCustomerId,
-        },
-      },
-      select: customerSelect,
-    });
-
-    if (!existing) {
-      const created = await tx.customer.create({
-        data: {
-          merchantId,
-          externalCustomerId: input.externalCustomerId,
-          email: input.email ?? null,
-          phone: input.phone ?? null,
-          displayName: input.displayName ?? null,
-          ...(input.metadata !== undefined
-            ? { metadata: input.metadata === null ? Prisma.JsonNull : input.metadata }
-            : {}),
-        },
-        select: customerSelect,
-      });
-      const membership = await ensureMembershipInTx(tx, merchantId, created.id);
-      return { customer: toCustomerDto(created), created: true, membership };
-    }
-
-    const updateData = buildUpdateData(input);
-    const customerRow =
-      Object.keys(updateData).length === 0
-        ? existing
-        : await tx.customer.update({
-            where: { id: existing.id, merchantId },
-            data: updateData,
-            select: customerSelect,
-          });
-    const membership = await ensureMembershipInTx(tx, merchantId, customerRow.id);
-    return { customer: toCustomerDto(customerRow), created: false, membership };
-  });
+  return prisma.$transaction((tx) => identifyCustomerInTx(tx, merchantId, input));
 }
 
 export const engineCustomersRepository = {

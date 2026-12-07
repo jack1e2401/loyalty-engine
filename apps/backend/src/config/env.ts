@@ -16,6 +16,16 @@ if (!Number.isInteger(pointExpiryBatchSize) || pointExpiryBatchSize < 1 || point
   throw new Error("POINT_EXPIRY_BATCH_SIZE must be an integer between 1 and 1000");
 }
 
+const eventSupportedCurrenciesRaw = process.env.EVENT_SUPPORTED_CURRENCIES ?? "VND";
+const eventSupportedCurrencies = Array.from(
+  new Set(
+    eventSupportedCurrenciesRaw
+      .split(",")
+      .map((item) => item.trim().toUpperCase())
+      .filter((item) => item.length > 0),
+  ),
+);
+
 export const env = {
   port,
   frontendOrigin: process.env.FRONTEND_ORIGIN ?? "http://localhost:5173",
@@ -26,6 +36,7 @@ export const env = {
   pointExpirySchedulerEnabled: process.env.POINT_EXPIRY_SCHEDULER_ENABLED !== "false",
   pointExpiryIntervalMs,
   pointExpiryBatchSize,
+  eventSupportedCurrencies: eventSupportedCurrencies.length > 0 ? eventSupportedCurrencies : ["VND"],
 };
 
 if (!env.jwtSecret || Buffer.byteLength(env.jwtSecret, "utf8") < 32) {

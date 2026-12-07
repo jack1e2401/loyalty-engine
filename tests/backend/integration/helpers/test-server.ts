@@ -105,6 +105,9 @@ async function ensureTestSchema(): Promise<void> {
     await alterPool.query(
       "ALTER TABLE `PointLedger` MODIFY COLUMN `idempotencyKey` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL",
     );
+    await alterPool.query(
+      "ALTER TABLE `LoyaltyEvent` MODIFY COLUMN `eventId` VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, MODIFY COLUMN `orderId` VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL",
+    );
   } finally {
     await alterPool.end();
   }
@@ -134,6 +137,7 @@ export async function startIntegrationTestContext(): Promise<TestContext> {
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   async function resetDatabase(): Promise<void> {
+    await prisma.loyaltyEvent.deleteMany();
     await prisma.pointLot.deleteMany();
     await prisma.pointLedger.updateMany({ data: { reversalOfId: null } });
     await prisma.pointLedger.deleteMany();

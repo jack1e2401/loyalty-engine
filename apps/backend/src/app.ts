@@ -4,6 +4,7 @@ import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { adminMerchantRoutes } from "./modules/admin/merchants/admin-merchants.routes.js";
 import { engineCustomerRoutes } from "./modules/engine/customers/customers.routes.js";
+import { engineEventsRoutes } from "./modules/engine/events/events.routes.js";
 import { engineProgramRoutes } from "./modules/engine/program/program.routes.js";
 import { loyaltyMembershipRoutes } from "./modules/loyalty/memberships/memberships.routes.js";
 import { enginePointsRoutes, loyaltyPointsRoutes } from "./modules/loyalty/points/points.routes.js";
@@ -16,6 +17,7 @@ import { healthRoutes } from "./modules/platform/health/health.routes.js";
 
 export const app = express();
 app.use(cors({ origin: env.frontendOrigin, credentials: true }));
+app.use("/api/engine/v1/events", express.json({ limit: "16kb" }), engineEventsRoutes);
 app.use(express.json());
 
 app.use("/api/health", healthRoutes);
