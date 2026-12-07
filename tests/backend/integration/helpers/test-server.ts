@@ -61,6 +61,21 @@ async function ensureTestSchema(): Promise<void> {
   });
   try {
     await pool.query(`CREATE DATABASE IF NOT EXISTS \`${conn.dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+    const customerTable = await pool.query<Array<{ cnt: number | bigint }>>(
+      "SELECT COUNT(*) AS cnt FROM information_schema.tables WHERE table_schema = ? AND table_name = 'Customer'",
+      [conn.dbName],
+    );
+    if (Number(customerTable[0]?.cnt ?? 0) > 0) {
+      const idx = await pool.query<Array<{ cnt: number | bigint }>>(
+        "SELECT COUNT(*) AS cnt FROM information_schema.statistics WHERE table_schema = ? AND table_name = 'Customer' AND index_name = 'Customer_merchantId_id_key'",
+        [conn.dbName],
+      );
+      if (Number(idx[0]?.cnt ?? 0) === 0) {
+        await pool.query(
+          `CREATE UNIQUE INDEX \`Customer_merchantId_id_key\` ON \`${conn.dbName}\`.\`Customer\`(\`merchantId\`, \`id\`)`,
+        );
+      }
+    }
   } finally {
     await pool.end();
   }
@@ -77,6 +92,22 @@ async function ensureTestSchema(): Promise<void> {
       stdio: "pipe",
     },
   );
+
+  const alterPool = createPool({
+    host: conn.host,
+    port: conn.port,
+    user: conn.user,
+    password: conn.password,
+    database: conn.dbName,
+    allowPublicKeyRetrieval: ["localhost", "127.0.0.1", "::1"].includes(conn.host),
+  });
+  try {
+    await alterPool.query(
+      "ALTER TABLE `PointLedger` MODIFY COLUMN `idempotencyKey` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL",
+    );
+  } finally {
+    await alterPool.end();
+  }
 }
 
 export async function startIntegrationTestContext(): Promise<TestContext> {
@@ -103,6 +134,10 @@ export async function startIntegrationTestContext(): Promise<TestContext> {
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   async function resetDatabase(): Promise<void> {
+    await prisma.pointLot.deleteMany();
+    await prisma.pointLedger.updateMany({ data: { reversalOfId: null } });
+    await prisma.pointLedger.deleteMany();
+    await prisma.pointWallet.deleteMany();
     await prisma.loyaltyMembership.deleteMany();
     await prisma.loyaltyProgram.updateMany({ data: { activeVersionId: null } });
     await prisma.loyaltyEarnRule.deleteMany();

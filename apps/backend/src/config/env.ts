@@ -6,6 +6,16 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error("PORT must be an integer between 1 and 65535");
 }
 
+const pointExpiryIntervalMs = Number(process.env.POINT_EXPIRY_INTERVAL_MS ?? 300_000);
+if (!Number.isInteger(pointExpiryIntervalMs) || pointExpiryIntervalMs < 1_000) {
+  throw new Error("POINT_EXPIRY_INTERVAL_MS must be an integer >= 1000");
+}
+
+const pointExpiryBatchSize = Number(process.env.POINT_EXPIRY_BATCH_SIZE ?? 100);
+if (!Number.isInteger(pointExpiryBatchSize) || pointExpiryBatchSize < 1 || pointExpiryBatchSize > 1000) {
+  throw new Error("POINT_EXPIRY_BATCH_SIZE must be an integer between 1 and 1000");
+}
+
 export const env = {
   port,
   frontendOrigin: process.env.FRONTEND_ORIGIN ?? "http://localhost:5173",
@@ -13,6 +23,9 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET,
   adminApiKey: process.env.ADMIN_API_KEY ?? "",
   apiKeyPepper: process.env.API_KEY_PEPPER ?? "",
+  pointExpirySchedulerEnabled: process.env.POINT_EXPIRY_SCHEDULER_ENABLED !== "false",
+  pointExpiryIntervalMs,
+  pointExpiryBatchSize,
 };
 
 if (!env.jwtSecret || Buffer.byteLength(env.jwtSecret, "utf8") < 32) {

@@ -62,6 +62,8 @@ model Merchant {
   apiKeys        MerchantApiKey[]
   customers      Customer[]
   loyaltyProgram LoyaltyProgram?
+  pointWallets   PointWallet[]
+  pointLedgers   PointLedger[]
 }
 
 model MerchantApiKey {
@@ -96,7 +98,9 @@ model Customer {
   updatedAt          DateTime @updatedAt
   merchant           Merchant           @relation(fields: [merchantId], references: [id])
   membership         LoyaltyMembership?
+  pointWallet        PointWallet?
 
+  @@unique([merchantId, id])
   @@unique([merchantId, externalCustomerId])
   @@index([merchantId, email])
   @@index([merchantId, phone])
@@ -205,4 +209,71 @@ model LoyaltyMembership {
 
   @@unique([programId, customerId])
   @@index([programId, tierId])
+}
+
+enum PointLedgerType {
+  EARN
+  BURN
+  REVERSE
+  ADJUST
+  EXPIRE
+}
+
+model PointWallet {
+  id         Int           @id @default(autoincrement())
+  merchantId Int
+  customerId Int           @unique
+  balance    Decimal       @default(0) @db.Decimal(38, 12)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  merchant   Merchant      @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  customer   Customer      @relation(fields: [merchantId, customerId], references: [merchantId, id], onDelete: Restrict)
+  ledgers    PointLedger[]
+  lots       PointLot[]
+
+  @@unique([merchantId, id])
+  @@unique([merchantId, customerId])
+  @@index([merchantId])
+}
+
+model PointLedger {
+  id             Int             @id @default(autoincrement())
+  merchantId     Int
+  walletId       Int
+  type           PointLedgerType
+  amount         Decimal         @db.Decimal(38, 12)
+  balanceAfter   Decimal         @db.Decimal(38, 12)
+  source         String          @db.VarChar(100)
+  referenceId    String          @db.VarChar(191)
+  idempotencyKey String          @db.VarChar(255)
+  requestHash    String          @db.Char(64)
+  reversalOfId   Int?            @unique
+  metadata       Json
+  createdAt      DateTime        @default(now())
+  merchant       Merchant        @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  wallet         PointWallet     @relation(fields: [merchantId, walletId], references: [merchantId, id], onDelete: Restrict)
+  reversalOf     PointLedger?    @relation("LedgerReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy     PointLedger?    @relation("LedgerReversal")
+  issuedLot      PointLot?
+
+  @@unique([merchantId, idempotencyKey])
+  @@unique([walletId, id])
+  @@index([walletId, createdAt, id])
+  @@index([merchantId, createdAt, id])
+}
+
+model PointLot {
+  id              Int         @id @default(autoincrement())
+  walletId        Int
+  earnLedgerId    Int         @unique
+  originalAmount  Decimal     @db.Decimal(38, 12)
+  remainingAmount Decimal     @db.Decimal(38, 12)
+  earnedAt        DateTime
+  expiresAt       DateTime?
+  wallet          PointWallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  earnLedger      PointLedger @relation(fields: [walletId, earnLedgerId], references: [walletId, id], onDelete: Restrict)
+
+  @@unique([walletId, earnLedgerId])
+  @@index([walletId, earnedAt, id])
+  @@index([expiresAt, id])
 }

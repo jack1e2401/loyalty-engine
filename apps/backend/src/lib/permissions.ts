@@ -7,25 +7,37 @@ export const PERMISSION = {
   LOYALTY_PROGRAM_APPLY: "loyalty.program.apply",
   LOYALTY_PROGRAM_RESET: "loyalty.program.reset",
   LOYALTY_PROGRAM_HISTORY: "loyalty.program.history",
+  LOYALTY_POINTS_READ: "loyalty.points.read",
+  LOYALTY_POINTS_ADJUST: "loyalty.points.adjust",
 } as const;
 
 export type Permission = (typeof PERMISSION)[keyof typeof PERMISSION];
 
-const MERCHANT_MEMBER_PERMISSIONS = new Set<Permission>([
+const MERCHANT_MEMBER_PERMISSIONS: readonly Permission[] = [
   PERMISSION.LOYALTY_PROGRAM_READ,
   PERMISSION.LOYALTY_PROGRAM_WRITE,
   PERMISSION.LOYALTY_PROGRAM_PREVIEW,
   PERMISSION.LOYALTY_PROGRAM_APPLY,
   PERMISSION.LOYALTY_PROGRAM_RESET,
   PERMISSION.LOYALTY_PROGRAM_HISTORY,
-]);
+  PERMISSION.LOYALTY_POINTS_READ,
+];
+
+const OWNER_ONLY_PERMISSIONS: readonly Permission[] = [
+  PERMISSION.LOYALTY_POINTS_ADJUST,
+];
 
 export function getUserPermissions(user: Pick<AuthenticatedUser, "merchantId" | "merchantIsActive" | "isOwner">): Set<Permission> {
   if (user.merchantId === null || user.merchantIsActive !== true) {
     return new Set();
   }
-  // Static role-to-permission map: both Owner and Staff have full Loyalty permissions in Phase 2.
-  return new Set(MERCHANT_MEMBER_PERMISSIONS);
+  const granted = new Set<Permission>(MERCHANT_MEMBER_PERMISSIONS);
+  if (user.isOwner) {
+    for (const permission of OWNER_ONLY_PERMISSIONS) {
+      granted.add(permission);
+    }
+  }
+  return granted;
 }
 
 export function hasPermission(

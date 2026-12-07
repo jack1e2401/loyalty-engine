@@ -19,8 +19,11 @@
     { "key": "apiKeyA", "value": "", "type": "secret", "enabled": true },
     { "key": "apiKeyB", "value": "", "type": "secret", "enabled": true },
     { "key": "readOnlyKeyA", "value": "", "type": "secret", "enabled": true },
+    { "key": "limitedKeyA", "value": "", "type": "secret", "enabled": true },
     { "key": "customerAId", "value": "", "type": "default", "enabled": true },
-    { "key": "customerBId", "value": "", "type": "default", "enabled": true }
+    { "key": "customerBId", "value": "", "type": "default", "enabled": true },
+    { "key": "earnLedgerId", "value": "", "type": "default", "enabled": true },
+    { "key": "burnLedgerId", "value": "", "type": "default", "enabled": true }
   ],
   "_postman_variable_scope": "environment"
 }
