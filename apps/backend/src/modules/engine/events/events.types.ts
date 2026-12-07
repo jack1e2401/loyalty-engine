@@ -98,3 +98,33 @@ export interface EventEngineHooks {
   now?: () => Date;
   afterPointMutationBeforeJournal?: () => Promise<void> | void;
 }
+
+export interface LoyaltyEventQueryFilter {
+  type?: LoyaltyEventType;
+  status?: LoyaltyEventStatus;
+  orderId?: string;
+  eventId?: string;
+  customerId?: number;
+  from?: Date;
+  to?: Date;
+}
+
+export interface LoyaltyEventItemDto {
+  id: number;
+  customerId: number;
+  externalCustomerId: string;
+  eventId: string;
+  type: LoyaltyEventType;
+  orderId: string;
+  status: LoyaltyEventStatus;
+  ledgerId: number | null;
+  result: EventResultPayload;
+  occurredAt: string;
+  receivedAt: string;
+  processedAt: string;
+}
+
+export interface LoyaltyEventDetailDto extends LoyaltyEventItemDto {
+  merchantId: number;
+  payload: CanonicalEventPayload;
+}

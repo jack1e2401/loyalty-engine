@@ -9,6 +9,8 @@ export const PERMISSION = {
   LOYALTY_PROGRAM_HISTORY: "loyalty.program.history",
   LOYALTY_POINTS_READ: "loyalty.points.read",
   LOYALTY_POINTS_ADJUST: "loyalty.points.adjust",
+  LOYALTY_POINTS_REVERSE: "loyalty.points.reverse",
+  LOYALTY_EVENTS_READ: "loyalty.events.read",
 } as const;
 
 export type Permission = (typeof PERMISSION)[keyof typeof PERMISSION];
@@ -21,10 +23,12 @@ const MERCHANT_MEMBER_PERMISSIONS: readonly Permission[] = [
   PERMISSION.LOYALTY_PROGRAM_RESET,
   PERMISSION.LOYALTY_PROGRAM_HISTORY,
   PERMISSION.LOYALTY_POINTS_READ,
+  PERMISSION.LOYALTY_EVENTS_READ,
 ];
 
 const OWNER_ONLY_PERMISSIONS: readonly Permission[] = [
   PERMISSION.LOYALTY_POINTS_ADJUST,
+  PERMISSION.LOYALTY_POINTS_REVERSE,
 ];
 
 export function getUserPermissions(user: Pick<AuthenticatedUser, "merchantId" | "merchantIsActive" | "isOwner">): Set<Permission> {

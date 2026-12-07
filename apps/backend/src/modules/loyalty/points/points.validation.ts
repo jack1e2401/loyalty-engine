@@ -188,6 +188,45 @@ export function readLedgerQueryFilter(query: Record<string, unknown>): PointLedg
     filter.type = query.type as PointLedgerType;
   }
 
+  if (query.source !== undefined) {
+    filter.source = readRequiredString(query.source, 100);
+  }
+
+  if (query.referenceId !== undefined) {
+    filter.referenceId = readRequiredString(query.referenceId, 191);
+  }
+
+  if (query.customerId !== undefined) {
+    if (typeof query.customerId !== "string" || !/^\d+$/.test(query.customerId.trim())) {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    const parsed = Number(query.customerId.trim());
+    if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > 2_147_483_647) {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    filter.customerId = parsed;
+  }
+
+  if (query.from !== undefined) {
+    filter.from = readIsoTimestamp(query.from, "INVALID_INPUT");
+  }
+
+  if (query.to !== undefined) {
+    filter.to = readIsoTimestamp(query.to, "INVALID_INPUT");
+  }
+
+  if (filter.from && filter.to && filter.from > filter.to) {
+    throw new HttpError(400, "INVALID_INPUT");
+  }
+
+  return filter;
+}
+
+export function readSummaryQueryFilter(
+  query: Record<string, unknown>,
+): Pick<PointLedgerQueryFilter, "from" | "to"> {
+  const filter: Pick<PointLedgerQueryFilter, "from" | "to"> = {};
+
   if (query.from !== undefined) {
     filter.from = readIsoTimestamp(query.from, "INVALID_INPUT");
   }

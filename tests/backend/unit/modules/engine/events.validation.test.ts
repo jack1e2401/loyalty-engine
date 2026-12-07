@@ -6,7 +6,11 @@ import {
   computeEventPayloadHash,
   toCanonicalEventPayload,
 } from "../../../../../apps/backend/src/modules/engine/events/events.hash.js";
-import { validateEventInput } from "../../../../../apps/backend/src/modules/engine/events/events.validation.js";
+import {
+  readEventIdParam,
+  readEventQueryFilter,
+  validateEventInput,
+} from "../../../../../apps/backend/src/modules/engine/events/events.validation.js";
 
 const FIXED_NOW = new Date("2026-12-07T08:00:00.000Z");
 
@@ -230,6 +234,40 @@ describe("Event Engine validation & canonical hashing", () => {
     assert.equal(
       buildEventPointBusinessKey("reverse", "pos01:ORD_123"),
       "event:v1:reverse:pos01:ORD_123",
+    );
+  });
+
+  it("validates event query filters with strict calendar dates and separates control-plane eventId error code", () => {
+    const valid = readEventQueryFilter({
+      type: "ORDER_PAID",
+      status: "PROCESSED",
+      from: "2026-12-01T00:00:00Z",
+      to: "2026-12-07T23:59:59Z",
+    });
+    assert.equal(valid.type, "ORDER_PAID");
+    assert.equal(valid.status, "PROCESSED");
+    assert.equal(valid.from?.toISOString(), "2026-12-01T00:00:00.000Z");
+
+    assertHttpError(
+      () => readEventQueryFilter({ from: "2026-02-31T00:00:00Z" }),
+      400,
+      "INVALID_INPUT",
+    );
+    assertHttpError(
+      () => readEventQueryFilter({ to: "2026-04-31T00:00:00Z" }),
+      400,
+      "INVALID_INPUT",
+    );
+    assertHttpError(
+      () => readEventIdParam("   ", false),
+      400,
+      "INVALID_EVENT",
+      false,
+    );
+    assertHttpError(
+      () => readEventIdParam("   ", true),
+      400,
+      "INVALID_INPUT",
     );
   });
 });

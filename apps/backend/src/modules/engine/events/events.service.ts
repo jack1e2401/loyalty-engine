@@ -11,11 +11,14 @@ import { findActiveProgramPolicyInTx } from "../../loyalty/program/program.repos
 import { identifyCustomerInTx } from "../customers/customers.repository.js";
 import { buildEventPointBusinessKey, computeEventPayloadHash, toCanonicalEventPayload } from "./events.hash.js";
 import { engineEventsRepository, toEventResponseDto } from "./events.repository.js";
+import type { PaginationParams } from "../../../lib/pagination.js";
 import type {
   CanonicalOrderPaidPayload,
   EventEngineHooks,
   EventResponseDto,
   EventResultPayload,
+  LoyaltyEventDetailDto,
+  LoyaltyEventQueryFilter,
   OrderPaidEventInput,
   OrderRefundedEventInput,
   ProcessEventInput,
@@ -340,5 +343,32 @@ export const engineEventsService = {
     }
 
     throw new HttpError(503, "RETRYABLE_PROCESSING_ERROR", true);
+  },
+
+  async getEventStatus(merchantId: number, eventId: string): Promise<EventResponseDto> {
+    const found = await engineEventsRepository.findByEventId(prisma, merchantId, eventId);
+    if (!found) {
+      throw new HttpError(404, "EVENT_NOT_FOUND", false);
+    }
+    return toEventResponseDto(found);
+  },
+
+  async listMerchantEvents(
+    merchantId: number,
+    filter: LoyaltyEventQueryFilter,
+    pagination: PaginationParams,
+  ) {
+    return engineEventsRepository.findMany(merchantId, filter, pagination);
+  },
+
+  async getMerchantEventDetail(
+    merchantId: number,
+    eventId: string,
+  ): Promise<LoyaltyEventDetailDto> {
+    const detail = await engineEventsRepository.findDetailByEventId(merchantId, eventId);
+    if (!detail) {
+      throw new HttpError(404, "EVENT_NOT_FOUND");
+    }
+    return detail;
   },
 };

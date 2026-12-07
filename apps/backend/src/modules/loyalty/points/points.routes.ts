@@ -14,6 +14,9 @@ import {
   merchantGetBalance,
   merchantGetLedger,
   merchantGetLots,
+  merchantGetMerchantLedger,
+  merchantGetMerchantSummary,
+  merchantReversePoints,
 } from "./points.controller.js";
 
 export const enginePointsRoutes = Router({ mergeParams: true });
@@ -80,4 +83,25 @@ loyaltyPointsRoutes.post(
   authenticate,
   requirePermission(PERMISSION.LOYALTY_POINTS_ADJUST),
   merchantAdjustPoints,
+);
+loyaltyPointsRoutes.post(
+  "/reverse",
+  authenticate,
+  requirePermission(PERMISSION.LOYALTY_POINTS_REVERSE),
+  merchantReversePoints,
+);
+
+export const loyaltyMerchantPointsRoutes = Router();
+
+loyaltyMerchantPointsRoutes.get(
+  "/ledger",
+  authenticate,
+  requirePermission(PERMISSION.LOYALTY_POINTS_READ),
+  merchantGetMerchantLedger,
+);
+loyaltyMerchantPointsRoutes.get(
+  "/summary",
+  authenticate,
+  requirePermission(PERMISSION.LOYALTY_POINTS_READ),
+  merchantGetMerchantSummary,
 );

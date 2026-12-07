@@ -1,6 +1,14 @@
 import type { LoyaltyEventStatus, LoyaltyEventType, Prisma } from "../../../generated/prisma/client.js";
+import { buildPaginationMeta, type PaginationMeta, type PaginationParams } from "../../../lib/pagination.js";
 import { prisma } from "../../../lib/prisma.js";
-import type { CanonicalEventPayload, EventResponseDto, EventResultPayload } from "./events.types.js";
+import type {
+  CanonicalEventPayload,
+  EventResponseDto,
+  EventResultPayload,
+  LoyaltyEventDetailDto,
+  LoyaltyEventItemDto,
+  LoyaltyEventQueryFilter,
+} from "./events.types.js";
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
 
@@ -140,6 +148,90 @@ export const engineEventsRepository = {
       status: row.status,
       ledgerId: row.ledgerId,
       result: row.result as unknown as EventResultPayload,
+    };
+  },
+
+  async findMany(
+    merchantId: number,
+    filter: LoyaltyEventQueryFilter,
+    pagination: PaginationParams,
+  ): Promise<{ events: LoyaltyEventItemDto[]; pagination: PaginationMeta }> {
+    const where: Prisma.LoyaltyEventWhereInput = {
+      merchantId,
+      ...(filter.type ? { type: filter.type } : {}),
+      ...(filter.status ? { status: filter.status } : {}),
+      ...(filter.orderId ? { orderId: filter.orderId } : {}),
+      ...(filter.eventId ? { eventId: filter.eventId } : {}),
+      ...(filter.customerId !== undefined ? { customerId: filter.customerId } : {}),
+      ...(filter.from || filter.to
+        ? {
+            processedAt: {
+              ...(filter.from ? { gte: filter.from } : {}),
+              ...(filter.to ? { lte: filter.to } : {}),
+            },
+          }
+        : {}),
+    };
+
+    const [total, rows] = await Promise.all([
+      prisma.loyaltyEvent.count({ where }),
+      prisma.loyaltyEvent.findMany({
+        where,
+        include: { customer: { select: { externalCustomerId: true } } },
+        orderBy: [{ processedAt: "desc" }, { id: "desc" }],
+        skip: pagination.skip,
+        take: pagination.limit,
+      }),
+    ]);
+
+    return {
+      events: rows.map((row) => ({
+        id: row.id,
+        customerId: row.customerId,
+        externalCustomerId: row.customer.externalCustomerId,
+        eventId: row.eventId,
+        type: row.type,
+        orderId: row.orderId,
+        status: row.status,
+        ledgerId: row.ledgerId,
+        result: row.result as unknown as EventResultPayload,
+        occurredAt: row.occurredAt.toISOString(),
+        receivedAt: row.receivedAt.toISOString(),
+        processedAt: row.processedAt.toISOString(),
+      })),
+      pagination: buildPaginationMeta(pagination.page, pagination.limit, total),
+    };
+  },
+
+  async findDetailByEventId(
+    merchantId: number,
+    eventId: string,
+  ): Promise<LoyaltyEventDetailDto | null> {
+    const row = await prisma.loyaltyEvent.findUnique({
+      where: {
+        merchantId_eventId: {
+          merchantId,
+          eventId,
+        },
+      },
+      include: { customer: { select: { externalCustomerId: true } } },
+    });
+    if (!row) return null;
+    return {
+      id: row.id,
+      merchantId: row.merchantId,
+      customerId: row.customerId,
+      externalCustomerId: row.customer.externalCustomerId,
+      eventId: row.eventId,
+      type: row.type,
+      orderId: row.orderId,
+      status: row.status,
+      ledgerId: row.ledgerId,
+      payload: row.payload as unknown as CanonicalEventPayload,
+      result: row.result as unknown as EventResultPayload,
+      occurredAt: row.occurredAt.toISOString(),
+      receivedAt: row.receivedAt.toISOString(),
+      processedAt: row.processedAt.toISOString(),
     };
   },
 };

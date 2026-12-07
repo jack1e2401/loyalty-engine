@@ -5,6 +5,7 @@ import {
   getCustomerById,
   getCustomerMembership,
   getCustomerMembershipByExternalId,
+  getCustomerPointBalanceByExternalId,
   identifyCustomer,
   listCustomers,
 } from "./customers.controller.js";
@@ -17,6 +18,12 @@ engineCustomerRoutes.get(
   authenticateApiKey,
   requireScope(API_KEY_SCOPE.CUSTOMERS_READ),
   getCustomerMembershipByExternalId,
+);
+engineCustomerRoutes.get(
+  "/by-external/:externalCustomerId/points/balance",
+  authenticateApiKey,
+  requireScope(API_KEY_SCOPE.POINTS_READ),
+  getCustomerPointBalanceByExternalId,
 );
 engineCustomerRoutes.get("/:id", authenticateApiKey, requireScope(API_KEY_SCOPE.CUSTOMERS_READ), getCustomerById);
 engineCustomerRoutes.get(

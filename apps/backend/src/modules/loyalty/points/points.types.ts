@@ -159,8 +159,39 @@ export interface PointLotListDto {
 
 export interface PointLedgerQueryFilter {
   type?: PointLedgerType;
+  source?: string;
+  referenceId?: string;
+  customerId?: number;
   from?: Date;
   to?: Date;
+}
+
+export interface MerchantPointLedgerItemDto extends PointLedgerItemDto {
+  customerId: number;
+  externalCustomerId: string;
+}
+
+export interface MerchantPointLedgerListDto {
+  entries: MerchantPointLedgerItemDto[];
+  pagination: PaginationMeta;
+}
+
+export interface MerchantPointSummaryDto {
+  asOf: string;
+  totalRawBalance: string;
+  totalDebt: string;
+  totalExpiredUnswept: string;
+  expiringIn7Days: string;
+  expiringIn30Days: string;
+  period: {
+    from: string | null;
+    to: string | null;
+    totalEarned: string;
+    totalBurned: string;
+    totalReversed: string;
+    totalAdjusted: string;
+    totalExpired: string;
+  };
 }
 
 export interface PointLotQueryFilter {

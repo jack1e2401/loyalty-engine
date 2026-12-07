@@ -1,8 +1,9 @@
+import type { LoyaltyEventStatus, LoyaltyEventType } from "../../../generated/prisma/client.js";
 import { env } from "../../../config/env.js";
 import { HttpError } from "../../../lib/http-error.js";
 import { hasControlCharacters, readObject } from "../../../lib/request-params.js";
 import { parseStrictPositivePointDecimal } from "../../loyalty/points/points.decimal.js";
-import type { ProcessEventInput } from "./events.types.js";
+import type { LoyaltyEventQueryFilter, ProcessEventInput } from "./events.types.js";
 
 const MAX_EVENT_ID_LENGTH = 128;
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
@@ -47,14 +48,18 @@ function readOpaqueId(raw: unknown): string {
   return trimmed;
 }
 
-function readOccurredAt(raw: unknown, now: Date): Date {
+function parseStrictIsoTimestamp(
+  raw: unknown,
+  errorCode: string,
+  retryable?: boolean,
+): Date {
   if (typeof raw !== "string") {
-    throw new HttpError(400, "INVALID_EVENT", false);
+    throw new HttpError(400, errorCode, retryable);
   }
   const trimmed = raw.trim();
   const match = ISO_TZ_TIMESTAMP_REGEX.exec(trimmed);
   if (!match) {
-    throw new HttpError(400, "INVALID_EVENT", false);
+    throw new HttpError(400, errorCode, retryable);
   }
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -76,7 +81,7 @@ function readOccurredAt(raw: unknown, now: Date): Date {
     tzHour > 23 ||
     tzMinute > 59
   ) {
-    throw new HttpError(400, "INVALID_EVENT", false);
+    throw new HttpError(400, errorCode, retryable);
   }
 
   const calendarCheck = new Date(Date.UTC(year, month - 1, day));
@@ -85,13 +90,18 @@ function readOccurredAt(raw: unknown, now: Date): Date {
     calendarCheck.getUTCMonth() !== month - 1 ||
     calendarCheck.getUTCDate() !== day
   ) {
-    throw new HttpError(400, "INVALID_EVENT", false);
+    throw new HttpError(400, errorCode, retryable);
   }
 
   const date = new Date(trimmed);
   if (Number.isNaN(date.getTime())) {
-    throw new HttpError(400, "INVALID_EVENT", false);
+    throw new HttpError(400, errorCode, retryable);
   }
+  return date;
+}
+
+function readOccurredAt(raw: unknown, now: Date): Date {
+  const date = parseStrictIsoTimestamp(raw, "INVALID_EVENT", false);
   if (date.getTime() > now.getTime() + MAX_FUTURE_SKEW_MS) {
     throw new HttpError(400, "INVALID_EVENT", false);
   }
@@ -180,4 +190,82 @@ export function validateEventInput(
   }
 
   throw new HttpError(400, "INVALID_EVENT", false);
+}
+
+const VALID_EVENT_TYPES = new Set<string>(["ORDER_PAID", "ORDER_REFUNDED"]);
+const VALID_EVENT_STATUSES = new Set<string>(["PROCESSED", "NO_OP"]);
+
+export function readEventIdParam(raw: unknown, controlPlane = false): string {
+  if (!controlPlane) {
+    return readOpaqueId(raw);
+  }
+  if (typeof raw !== "string") {
+    throw new HttpError(400, "INVALID_INPUT");
+  }
+  const trimmed = raw.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > MAX_EVENT_ID_LENGTH ||
+    hasControlCharacters(trimmed)
+  ) {
+    throw new HttpError(400, "INVALID_INPUT");
+  }
+  return trimmed;
+}
+
+export function readEventQueryFilter(query: Record<string, unknown>): LoyaltyEventQueryFilter {
+  const filter: LoyaltyEventQueryFilter = {};
+
+  if (query.type !== undefined) {
+    if (typeof query.type !== "string" || !VALID_EVENT_TYPES.has(query.type)) {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    filter.type = query.type as LoyaltyEventType;
+  }
+
+  if (query.status !== undefined) {
+    if (typeof query.status !== "string" || !VALID_EVENT_STATUSES.has(query.status)) {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    filter.status = query.status as LoyaltyEventStatus;
+  }
+
+  if (query.orderId !== undefined) {
+    if (typeof query.orderId !== "string" || query.orderId.trim().length === 0 || query.orderId.trim().length > MAX_EVENT_ID_LENGTH || hasControlCharacters(query.orderId.trim())) {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    filter.orderId = query.orderId.trim();
+  }
+
+  if (query.eventId !== undefined) {
+    if (typeof query.eventId !== "string" || query.eventId.trim().length === 0 || query.eventId.trim().length > MAX_EVENT_ID_LENGTH || hasControlCharacters(query.eventId.trim())) {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    filter.eventId = query.eventId.trim();
+  }
+
+  if (query.customerId !== undefined) {
+    if (typeof query.customerId !== "string" || !/^\d+$/.test(query.customerId.trim())) {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    const parsed = Number(query.customerId.trim());
+    if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > 2_147_483_647) {
+      throw new HttpError(400, "INVALID_INPUT");
+    }
+    filter.customerId = parsed;
+  }
+
+  if (query.from !== undefined) {
+    filter.from = parseStrictIsoTimestamp(query.from, "INVALID_INPUT");
+  }
+
+  if (query.to !== undefined) {
+    filter.to = parseStrictIsoTimestamp(query.to, "INVALID_INPUT");
+  }
+
+  if (filter.from && filter.to && filter.from > filter.to) {
+    throw new HttpError(400, "INVALID_INPUT");
+  }
+
+  return filter;
 }

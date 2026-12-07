@@ -14,6 +14,7 @@ import {
   readLedgerQueryFilter,
   readLotQueryFilter,
   readReversePayload,
+  readSummaryQueryFilter,
 } from "./points.validation.js";
 
 function sendMutationResponse(
@@ -182,4 +183,42 @@ export const merchantAdjustPoints: RequestHandler = async (request, response) =>
   });
 
   sendMutationResponse(response, result);
+};
+
+export const merchantReversePoints: RequestHandler = async (request, response) => {
+  const user = response.locals.user;
+  const merchantId = user.merchantId!;
+  const customerId = readRouteId(request.params.customerId);
+  const idempotencyKey = readBusinessKey(request.header("idempotency-key"));
+  const payload = readReversePayload(request.body);
+
+  const result = await pointEngineService.reverse({
+    merchantId,
+    customerId,
+    originalLedgerId: payload.originalLedgerId,
+    source: payload.source,
+    referenceId: payload.referenceId,
+    idempotencyKey,
+    reason: payload.reason,
+    actor: { type: "MERCHANT_USER", id: user.id, label: user.email },
+  });
+
+  sendMutationResponse(response, result);
+};
+
+export const merchantGetMerchantLedger: RequestHandler = async (request, response) => {
+  const merchantId = response.locals.user.merchantId!;
+  const query = request.query as Record<string, unknown>;
+  const filter = readLedgerQueryFilter(query);
+  const pagination = readPaginationQuery(query);
+  const ledger = await pointEngineService.getMerchantLedger(merchantId, filter, pagination);
+  response.json(ledger);
+};
+
+export const merchantGetMerchantSummary: RequestHandler = async (request, response) => {
+  const merchantId = response.locals.user.merchantId!;
+  const query = request.query as Record<string, unknown>;
+  const filter = readSummaryQueryFilter(query);
+  const summary = await pointEngineService.getMerchantSummary(merchantId, filter);
+  response.json(summary);
 };

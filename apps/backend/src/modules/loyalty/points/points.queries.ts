@@ -5,6 +5,9 @@ import { prisma } from "../../../lib/prisma.js";
 import { dbDecimalToFixed, formatPointDecimal } from "./points.decimal.js";
 import { assertCustomerInMerchant } from "./points.tx.js";
 import type {
+  MerchantPointLedgerItemDto,
+  MerchantPointLedgerListDto,
+  MerchantPointSummaryDto,
   PointBalanceDto,
   PointEngineHooks,
   PointLedgerItemDto,
@@ -235,5 +238,163 @@ export async function getPointLots(
     asOf: asOf.toISOString(),
     lots,
     pagination: buildPaginationMeta(pagination.page, pagination.limit, snapshot.total),
+  };
+}
+
+export async function getMerchantPointLedger(
+  merchantId: number,
+  filter: PointLedgerQueryFilter,
+  pagination: PaginationParams,
+): Promise<MerchantPointLedgerListDto> {
+  const where: Prisma.PointLedgerWhereInput = {
+    merchantId,
+    ...(filter.type ? { type: filter.type } : {}),
+    ...(filter.source ? { source: filter.source } : {}),
+    ...(filter.referenceId ? { referenceId: filter.referenceId } : {}),
+    ...(filter.customerId !== undefined ? { wallet: { customerId: filter.customerId } } : {}),
+    ...(filter.from || filter.to
+      ? {
+          createdAt: {
+            ...(filter.from ? { gte: filter.from } : {}),
+            ...(filter.to ? { lte: filter.to } : {}),
+          },
+        }
+      : {}),
+  };
+
+  const [total, rows] = await Promise.all([
+    prisma.pointLedger.count({ where }),
+    prisma.pointLedger.findMany({
+      where,
+      include: {
+        wallet: {
+          select: {
+            customerId: true,
+            customer: { select: { externalCustomerId: true } },
+          },
+        },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: pagination.skip,
+      take: pagination.limit,
+    }),
+  ]);
+
+  const entries: MerchantPointLedgerItemDto[] = rows.map((row) => ({
+    id: row.id,
+    walletId: row.walletId,
+    customerId: row.wallet.customerId,
+    externalCustomerId: row.wallet.customer.externalCustomerId,
+    type: row.type,
+    amount: formatPointDecimal(row.amount),
+    balanceAfter: formatPointDecimal(row.balanceAfter),
+    source: row.source,
+    referenceId: row.referenceId,
+    idempotencyKey: row.idempotencyKey,
+    reversalOfId: row.reversalOfId,
+    metadata: row.metadata as unknown as PointLedgerMetadata,
+    createdAt: row.createdAt.toISOString(),
+  }));
+
+  return {
+    entries,
+    pagination: buildPaginationMeta(pagination.page, pagination.limit, total),
+  };
+}
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+export async function getMerchantPointSummary(
+  merchantId: number,
+  filter: Pick<PointLedgerQueryFilter, "from" | "to">,
+  hooks?: PointEngineHooks,
+): Promise<MerchantPointSummaryDto> {
+  const asOf = hooks?.now ? hooks.now() : new Date();
+  const in7Days = new Date(asOf.getTime() + 7 * MS_PER_DAY);
+  const in30Days = new Date(asOf.getTime() + 30 * MS_PER_DAY);
+
+  const ledgerWhere: Prisma.PointLedgerWhereInput = {
+    merchantId,
+    ...(filter.from || filter.to
+      ? {
+          createdAt: {
+            ...(filter.from ? { gte: filter.from } : {}),
+            ...(filter.to ? { lte: filter.to } : {}),
+          },
+        }
+      : {}),
+  };
+
+  const [rawBalanceAgg, debtAgg, expiredAgg, exp7Agg, exp30Agg, ledgerGroups] =
+    await prisma.$transaction((tx) =>
+      Promise.all([
+        tx.pointWallet.aggregate({
+          where: { merchantId },
+          _sum: { balance: true },
+        }),
+        tx.pointWallet.aggregate({
+          where: { merchantId, balance: { lt: 0 } },
+          _sum: { balance: true },
+        }),
+        tx.pointLot.aggregate({
+          where: {
+            wallet: { merchantId },
+            remainingAmount: { gt: 0 },
+            expiresAt: { not: null, lte: asOf },
+          },
+          _sum: { remainingAmount: true },
+        }),
+        tx.pointLot.aggregate({
+          where: {
+            wallet: { merchantId },
+            remainingAmount: { gt: 0 },
+            expiresAt: { gt: asOf, lte: in7Days },
+          },
+          _sum: { remainingAmount: true },
+        }),
+        tx.pointLot.aggregate({
+          where: {
+            wallet: { merchantId },
+            remainingAmount: { gt: 0 },
+            expiresAt: { gt: asOf, lte: in30Days },
+          },
+          _sum: { remainingAmount: true },
+        }),
+        tx.pointLedger.groupBy({
+          by: ["type"],
+          where: ledgerWhere,
+          _sum: { amount: true },
+        }),
+      ]),
+    );
+
+  const toFixed = (val: Prisma.Decimal | null | undefined) =>
+    val ? dbDecimalToFixed(val) : FixedDecimal.ZERO;
+
+  const totalRawBalance = toFixed(rawBalanceAgg._sum.balance);
+  const negativeBalanceSum = toFixed(debtAgg._sum.balance);
+  const totalDebt = FixedDecimal.ZERO.sub(negativeBalanceSum);
+
+  const byType = new Map<string, FixedDecimal>();
+  for (const g of ledgerGroups) {
+    byType.set(g.type, toFixed(g._sum.amount));
+  }
+
+  return {
+    asOf: asOf.toISOString(),
+    totalRawBalance: totalRawBalance.toString(),
+    totalDebt: totalDebt.toString(),
+    totalExpiredUnswept: toFixed(expiredAgg._sum.remainingAmount).toString(),
+    expiringIn7Days: toFixed(exp7Agg._sum.remainingAmount).toString(),
+    expiringIn30Days: toFixed(exp30Agg._sum.remainingAmount).toString(),
+    period: {
+      from: filter.from ? filter.from.toISOString() : null,
+      to: filter.to ? filter.to.toISOString() : null,
+      totalEarned: (byType.get("EARN") ?? FixedDecimal.ZERO).toString(),
+      totalBurned: (byType.get("BURN") ?? FixedDecimal.ZERO).toString(),
+      totalReversed: (byType.get("REVERSE") ?? FixedDecimal.ZERO).toString(),
+      totalAdjusted: (byType.get("ADJUST") ?? FixedDecimal.ZERO).toString(),
+      totalExpired: (byType.get("EXPIRE") ?? FixedDecimal.ZERO).toString(),
+    },
   };
 }

@@ -12,6 +12,7 @@ export const API_KEY_SCOPE = {
   VOUCHERS_READ: "vouchers:read",
   VOUCHERS_WRITE: "vouchers:write",
   VOUCHERS_CONSUME: "vouchers:consume",
+  EVENTS_READ: "events:read",
   EVENTS_WRITE: "events:write",
 } as const;
 

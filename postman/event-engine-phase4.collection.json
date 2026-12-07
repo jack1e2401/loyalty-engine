@@ -18,6 +18,8 @@
     { "key": "refundEventId", "value": "pos01:evt_refund_123" },
     { "key": "earlyRefundEventId", "value": "pos01:evt_refund_early" },
     { "key": "customerExternalId", "value": "CUS_001" },
+    { "key": "customerId", "value": "" },
+    { "key": "paidLedgerId", "value": "" },
     { "key": "occurredAt", "value": "2026-12-07T07:00:00Z" }
   ],
   "item": [
@@ -120,7 +122,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"POS Event Engine Key\",\n  \"scopes\": [\"events:write\", \"points:read\", \"customers:read\"]\n}"
+              "raw": "{\n  \"name\": \"POS Event Engine Key\",\n  \"scopes\": [\"events:write\", \"events:read\", \"points:read\", \"customers:read\"]\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/merchant/api-keys",
@@ -244,6 +246,7 @@
                   "  pm.expect(json.status).to.eql('PROCESSED');",
                   "  pm.expect(json.result.earnedPoints).to.eql('12.5');",
                   "  pm.expect(json.result.ledgerId).to.be.a('string');",
+                  "  pm.collectionVariables.set('paidLedgerId', json.result.ledgerId);",
                   "});"
                 ]
               }
@@ -586,6 +589,190 @@
               "raw": "{{baseUrl}}/api/engine/v1/events",
               "host": ["{{baseUrl}}"],
               "path": ["api", "engine", "v1", "events"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Operational Polish — Read & Control Plane Reverse",
+      "item": [
+        {
+          "name": "4.1 Engine: Get Event Status (events:read)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json().status).to.eql('PROCESSED');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-API-Key", "value": "{{eventsApiKey}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/engine/v1/events/{{paidEventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "engine", "v1", "events", "{{paidEventId}}"]
+            }
+          }
+        },
+        {
+          "name": "4.2 Engine: Get Point Balance by External Customer ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.expect(json.availableBalance).to.eql('0');",
+                  "pm.collectionVariables.set('customerId', String(json.customerId));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-API-Key", "value": "{{eventsApiKey}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/engine/v1/customers/by-external/{{customerExternalId}}/points/balance",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "engine", "v1", "customers", "by-external", "{{customerExternalId}}", "points", "balance"]
+            }
+          }
+        },
+        {
+          "name": "4.3 Control Plane: List Merchant Events (JWT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json().pagination.total).to.be.at.least(2);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/merchant/loyalty/events?orderId={{orderId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "merchant", "loyalty", "events"],
+              "query": [{ "key": "orderId", "value": "{{orderId}}" }]
+            }
+          }
+        },
+        {
+          "name": "4.4 Control Plane: Get Event Detail (JWT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json().payload.data.orderId).to.eql(pm.collectionVariables.get('orderId'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/merchant/loyalty/events/{{paidEventId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "merchant", "loyalty", "events", "{{paidEventId}}"]
+            }
+          }
+        },
+        {
+          "name": "4.5 Control Plane: Merchant-wide Point Ledger (JWT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json().entries.length).to.be.at.least(2);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/merchant/loyalty/points/ledger",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "merchant", "loyalty", "points", "ledger"]
+            }
+          }
+        },
+        {
+          "name": "4.6 Control Plane: Merchant Point Summary (JWT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.expect(pm.response.json().totalRawBalance).to.eql('0');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{ownerToken}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/merchant/loyalty/points/summary",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "merchant", "loyalty", "points", "summary"]
+            }
+          }
+        },
+        {
+          "name": "4.7 Control Plane: Reverse Points (Owner-only -> 409 ALREADY_REVERSED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 ALREADY_REVERSED (proves Owner-only reverse route works)', () => pm.response.to.have.status(409));",
+                  "pm.expect(pm.response.json().error).to.eql('ALREADY_REVERSED');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{ownerToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "portal:demo-reverse:reverse" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"originalLedgerId\": {{paidLedgerId}},\n  \"source\": \"PORTAL_ADMIN\",\n  \"referenceId\": \"CSKH_DEMO\",\n  \"reason\": \"Verify Control Plane reverse\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/merchant/loyalty/customers/{{customerId}}/points/reverse",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "merchant", "loyalty", "customers", "{{customerId}}", "points", "reverse"]
             }
           }
         }
