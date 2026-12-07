@@ -1,6 +1,7 @@
 export const API_KEY_SCOPE = {
   CUSTOMERS_READ: "customers:read",
   CUSTOMERS_WRITE: "customers:write",
+  PROGRAMS_READ: "programs:read",
   TRANSACTIONS_READ: "transactions:read",
   TRANSACTIONS_EARN: "transactions:earn",
   TRANSACTIONS_REVERSE: "transactions:reverse",

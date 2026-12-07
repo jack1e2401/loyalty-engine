@@ -59,8 +59,9 @@ model Merchant {
   updatedAt    DateTime         @updatedAt
   owner        User             @relation("MerchantOwner", fields: [ownerId], references: [id])
   staffMembers User[]           @relation("MerchantStaff")
-  apiKeys      MerchantApiKey[]
-  customers    Customer[]
+  apiKeys        MerchantApiKey[]
+  customers      Customer[]
+  loyaltyProgram LoyaltyProgram?
 }
 
 model MerchantApiKey {
@@ -93,10 +94,115 @@ model Customer {
   metadata           Json?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
-  merchant           Merchant @relation(fields: [merchantId], references: [id])
+  merchant           Merchant           @relation(fields: [merchantId], references: [id])
+  membership         LoyaltyMembership?
 
   @@unique([merchantId, externalCustomerId])
   @@index([merchantId, email])
   @@index([merchantId, phone])
   @@index([merchantId])
+}
+
+enum QualificationMode {
+  POINTS
+  SPEND
+  NONE
+}
+
+enum ExpirationMode {
+  NEVER
+  ROLLING
+}
+
+enum EarnRuleEffectType {
+  ADD_POINTS
+  MULTIPLY_POINTS
+}
+
+model LoyaltyProgram {
+  id              Int                    @id @default(autoincrement())
+  merchantId      Int                    @unique
+  activeVersionId Int?                   @unique
+  pendingConfig   Json?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  merchant        Merchant               @relation(fields: [merchantId], references: [id])
+  activeVersion   LoyaltyPolicyVersion?  @relation("ActiveProgramPolicy", fields: [activeVersionId], references: [id], onDelete: Restrict)
+  versions        LoyaltyPolicyVersion[] @relation("ProgramPolicyVersions")
+  memberships     LoyaltyMembership[]
+}
+
+model LoyaltyPolicyVersion {
+  id                   Int               @id @default(autoincrement())
+  programId            Int
+  version              Int
+  activatedAt          DateTime          @default(now())
+  amountPerPoint       Decimal           @db.Decimal(38, 12)
+  earnCap              Decimal?          @db.Decimal(38, 12)
+  expirationMode       ExpirationMode
+  expiryDays           Int?
+  qualificationMode    QualificationMode
+  qualificationSources Json
+  seasonEnabled        Boolean           @default(false)
+  seasonDurationMonths Int?
+  seasonResetMapping   Json?
+  createdAt            DateTime          @default(now())
+  program              LoyaltyProgram    @relation("ProgramPolicyVersions", fields: [programId], references: [id], onDelete: Cascade)
+  activeForProgram     LoyaltyProgram?   @relation("ActiveProgramPolicy")
+  tiers                LoyaltyTier[]
+  earnRules            LoyaltyEarnRule[]
+
+  @@unique([programId, version])
+  @@index([programId])
+}
+
+model LoyaltyTier {
+  id              Int                  @id @default(autoincrement())
+  policyVersionId Int
+  code            String               @db.VarChar(64)
+  name            String               @db.VarChar(100)
+  threshold       Decimal              @db.Decimal(38, 12)
+  multiplier      Decimal              @db.Decimal(10, 4)
+  color           String?              @db.VarChar(16)
+  icon            String?              @db.VarChar(191)
+  sortOrder       Int                  @default(0)
+  createdAt       DateTime             @default(now())
+  policyVersion   LoyaltyPolicyVersion @relation(fields: [policyVersionId], references: [id], onDelete: Cascade)
+  memberships     LoyaltyMembership[]
+
+  @@unique([policyVersionId, code])
+  @@unique([policyVersionId, threshold])
+  @@index([policyVersionId])
+}
+
+model LoyaltyEarnRule {
+  id              Int                  @id @default(autoincrement())
+  policyVersionId Int
+  code            String               @db.VarChar(64)
+  name            String?              @db.VarChar(191)
+  sortOrder       Int                  @default(0)
+  conditions      Json
+  effectType      EarnRuleEffectType
+  effectValue     Decimal              @db.Decimal(38, 12)
+  createdAt       DateTime             @default(now())
+  policyVersion   LoyaltyPolicyVersion @relation(fields: [policyVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([policyVersionId, code])
+  @@index([policyVersionId])
+}
+
+model LoyaltyMembership {
+  id         Int            @id @default(autoincrement())
+  programId  Int
+  customerId Int            @unique
+  tierId     Int?
+  joinedAt   DateTime       @default(now())
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  program    LoyaltyProgram @relation(fields: [programId], references: [id], onDelete: Restrict)
+  customer   Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  tier       LoyaltyTier?   @relation(fields: [tierId], references: [id], onDelete: Restrict)
+
+  @@unique([programId, customerId])
+  @@index([programId, tierId])
 }

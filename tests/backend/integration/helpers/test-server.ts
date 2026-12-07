@@ -103,6 +103,12 @@ export async function startIntegrationTestContext(): Promise<TestContext> {
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   async function resetDatabase(): Promise<void> {
+    await prisma.loyaltyMembership.deleteMany();
+    await prisma.loyaltyProgram.updateMany({ data: { activeVersionId: null } });
+    await prisma.loyaltyEarnRule.deleteMany();
+    await prisma.loyaltyTier.deleteMany();
+    await prisma.loyaltyPolicyVersion.deleteMany();
+    await prisma.loyaltyProgram.deleteMany();
     await prisma.refreshSession.deleteMany();
     await prisma.customer.deleteMany();
     await prisma.merchantApiKey.deleteMany();

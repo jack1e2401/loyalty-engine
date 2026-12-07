@@ -26,3 +26,10 @@ export const getCustomerById: RequestHandler = async (request, response) => {
   const customer = await engineCustomersService.getCustomerById(merchantId, customerId);
   response.json({ customer });
 };
+
+export const getCustomerMembership: RequestHandler = async (request, response) => {
+  const merchantId = response.locals.apiKey!.merchantId;
+  const customerId = readRouteId(request.params.id);
+  const result = await engineCustomersService.getCustomerMembership(merchantId, customerId);
+  response.json(result);
+};

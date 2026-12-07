@@ -17,4 +17,14 @@ export const engineCustomersService = {
     if (!customer) throw new HttpError(404, "CUSTOMER_NOT_FOUND");
     return customer;
   },
+
+  async getCustomerMembership(merchantId: number, customerId: number) {
+    const customer = await engineCustomersRepository.findById(merchantId, customerId);
+    if (!customer) throw new HttpError(404, "CUSTOMER_NOT_FOUND");
+    const membership = await engineCustomersRepository.findMembership(merchantId, customerId);
+    return {
+      enrolled: membership !== null,
+      membership,
+    };
+  },
 };

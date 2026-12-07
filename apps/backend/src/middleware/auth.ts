@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
 import { readAccessToken } from "../lib/access-token.js";
 import { HttpError } from "../lib/http-error.js";
+import { hasPermission, type Permission } from "../lib/permissions.js";
 import { authRepository } from "../modules/platform/auth/auth.repository.js";
 import type { AuthenticatedUser } from "../modules/platform/auth/auth.types.js";
 
@@ -50,6 +51,19 @@ export function requireOwner(): RequestHandler {
     const user = response.locals.user;
     if (!user || user.isOwner !== true || user.merchantId === null || user.merchantIsActive !== true) {
       throw new HttpError(403, "OWNER_REQUIRED");
+    }
+    next();
+  };
+}
+
+export function requirePermission(permission: Permission): RequestHandler {
+  return (_request, response, next) => {
+    const user = response.locals.user;
+    if (!user || user.merchantId === null || user.merchantIsActive !== true) {
+      throw new HttpError(403, "MERCHANT_REQUIRED");
+    }
+    if (!hasPermission(user, permission)) {
+      throw new HttpError(403, "FORBIDDEN");
     }
     next();
   };

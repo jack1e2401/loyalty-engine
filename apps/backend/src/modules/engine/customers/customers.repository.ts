@@ -1,7 +1,26 @@
 import { Prisma } from "../../../generated/prisma/client.js";
+import { FixedDecimal } from "../../../lib/decimal.js";
 import { buildPaginationMeta, type PaginationMeta, type PaginationParams } from "../../../lib/pagination.js";
 import { prisma } from "../../../lib/prisma.js";
 import type { CustomerLookupFilter, IdentifyCustomerInput } from "./customers.validation.js";
+
+export interface EngineMembershipTierDto {
+  id: number;
+  code: string;
+  name: string;
+  threshold: string;
+  multiplier: string;
+  color: string | null;
+  icon: string | null;
+}
+
+export interface EngineMembershipDto {
+  id: number;
+  programId: number;
+  customerId: number;
+  joinedAt: string;
+  tier: EngineMembershipTierDto | null;
+}
 
 export interface EngineCustomerDto {
   id: number;
@@ -69,55 +88,137 @@ function isRetryableIdentifyError(error: unknown): boolean {
   return error.code === "P2002" || error.code === "P2034";
 }
 
+function toMembershipDto(row: {
+  id: number;
+  programId: number;
+  customerId: number;
+  joinedAt: Date;
+  tier: {
+    id: number;
+    code: string;
+    name: string;
+    threshold: Prisma.Decimal;
+    multiplier: Prisma.Decimal;
+    color: string | null;
+    icon: string | null;
+  } | null;
+}): EngineMembershipDto {
+  return {
+    id: row.id,
+    programId: row.programId,
+    customerId: row.customerId,
+    joinedAt: row.joinedAt.toISOString(),
+    tier: row.tier
+      ? {
+          id: row.tier.id,
+          code: row.tier.code,
+          name: row.tier.name,
+          threshold: FixedDecimal.parse(row.tier.threshold.toString()).toString(),
+          multiplier: FixedDecimal.parse(row.tier.multiplier.toString()).toString(),
+          color: row.tier.color,
+          icon: row.tier.icon,
+        }
+      : null,
+  };
+}
+
+async function ensureMembershipInTx(
+  tx: Prisma.TransactionClient,
+  merchantId: number,
+  customerId: number,
+): Promise<EngineMembershipDto | null> {
+  const program = await tx.loyaltyProgram.findUnique({
+    where: { merchantId },
+    include: {
+      activeVersion: {
+        include: {
+          tiers: { orderBy: { sortOrder: "asc" } },
+        },
+      },
+    },
+  });
+  if (!program || !program.activeVersion) return null;
+
+  const existingMembership = await tx.loyaltyMembership.findUnique({
+    where: { customerId },
+    include: { tier: true },
+  });
+  if (existingMembership) {
+    return toMembershipDto(existingMembership);
+  }
+
+  let defaultTierId: number | null = null;
+  if (program.activeVersion.qualificationMode !== "NONE") {
+    const defaultTier =
+      program.activeVersion.tiers.find((t) => FixedDecimal.parse(t.threshold.toString()).isZero()) ??
+      program.activeVersion.tiers[0] ??
+      null;
+    defaultTierId = defaultTier?.id ?? null;
+  }
+
+  const createdMembership = await tx.loyaltyMembership.create({
+    data: {
+      programId: program.id,
+      customerId,
+      tierId: defaultTierId,
+    },
+    include: { tier: true },
+  });
+  return toMembershipDto(createdMembership);
+}
+
 async function identifyOnce(
   merchantId: number,
   input: IdentifyCustomerInput,
-): Promise<{ customer: EngineCustomerDto; created: boolean }> {
-  const existing = await prisma.customer.findUnique({
-    where: {
-      merchantId_externalCustomerId: {
-        merchantId,
-        externalCustomerId: input.externalCustomerId,
-      },
-    },
-    select: customerSelect,
-  });
-
-  if (!existing) {
-    const created = await prisma.customer.create({
-      data: {
-        merchantId,
-        externalCustomerId: input.externalCustomerId,
-        email: input.email ?? null,
-        phone: input.phone ?? null,
-        displayName: input.displayName ?? null,
-        ...(input.metadata !== undefined
-          ? { metadata: input.metadata === null ? Prisma.JsonNull : input.metadata }
-          : {}),
+): Promise<{ customer: EngineCustomerDto; created: boolean; membership: EngineMembershipDto | null }> {
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.customer.findUnique({
+      where: {
+        merchantId_externalCustomerId: {
+          merchantId,
+          externalCustomerId: input.externalCustomerId,
+        },
       },
       select: customerSelect,
     });
-    return { customer: toCustomerDto(created), created: true };
-  }
 
-  const updateData = buildUpdateData(input);
-  if (Object.keys(updateData).length === 0) {
-    return { customer: toCustomerDto(existing), created: false };
-  }
+    if (!existing) {
+      const created = await tx.customer.create({
+        data: {
+          merchantId,
+          externalCustomerId: input.externalCustomerId,
+          email: input.email ?? null,
+          phone: input.phone ?? null,
+          displayName: input.displayName ?? null,
+          ...(input.metadata !== undefined
+            ? { metadata: input.metadata === null ? Prisma.JsonNull : input.metadata }
+            : {}),
+        },
+        select: customerSelect,
+      });
+      const membership = await ensureMembershipInTx(tx, merchantId, created.id);
+      return { customer: toCustomerDto(created), created: true, membership };
+    }
 
-  const updated = await prisma.customer.update({
-    where: { id: existing.id, merchantId },
-    data: updateData,
-    select: customerSelect,
+    const updateData = buildUpdateData(input);
+    const customerRow =
+      Object.keys(updateData).length === 0
+        ? existing
+        : await tx.customer.update({
+            where: { id: existing.id, merchantId },
+            data: updateData,
+            select: customerSelect,
+          });
+    const membership = await ensureMembershipInTx(tx, merchantId, customerRow.id);
+    return { customer: toCustomerDto(customerRow), created: false, membership };
   });
-  return { customer: toCustomerDto(updated), created: false };
 }
 
 export const engineCustomersRepository = {
   async identifyCustomer(
     merchantId: number,
     input: IdentifyCustomerInput,
-  ): Promise<{ customer: EngineCustomerDto; created: boolean }> {
+  ): Promise<{ customer: EngineCustomerDto; created: boolean; membership: EngineMembershipDto | null }> {
     const maxAttempts = 10;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
@@ -166,5 +267,17 @@ export const engineCustomersRepository = {
       select: customerSelect,
     });
     return row ? toCustomerDto(row) : null;
+  },
+
+  async findMembership(merchantId: number, customerId: number): Promise<EngineMembershipDto | null> {
+    const row = await prisma.loyaltyMembership.findFirst({
+      where: {
+        customerId,
+        customer: { merchantId },
+        program: { merchantId },
+      },
+      include: { tier: true },
+    });
+    return row ? toMembershipDto(row) : null;
   },
 };

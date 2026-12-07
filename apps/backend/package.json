@@ -23,14 +23,12 @@
     "cors": "^2.8.5",
     "dotenv": "^17.0.0",
     "express": "^5.1.0",
-    "jose": "^6.2.16",
-    "swagger-ui-express": "^5.0.1"
+    "jose": "^6.2.16"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
-    "@types/swagger-ui-express": "^4.1.8",
     "prisma": "^7.10.1",
     "tsx": "^4.20.0",
     "typescript": "~5.9.0"
