@@ -37,18 +37,24 @@
 - `apps/backend/src/modules/loyalty/tiers/tiers.types.ts`
 - `apps/backend/src/modules/loyalty/tiers/tiers.math.ts`
 - `apps/backend/src/modules/loyalty/tiers/tiers.locks.ts`
-- `apps/backend/src/modules/loyalty/tiers/tiers.service.ts`
+- `apps/backend/src/modules/loyalty/tiers/tiers.reset.ts`
+- `apps/backend/src/modules/loyalty/tiers/tiers.qualification.ts`
+- `apps/backend/src/modules/loyalty/tiers/tiers.queries.ts`
+- `apps/backend/src/modules/loyalty/tiers/tiers.service.ts` (facade re-export)
 - `apps/backend/src/modules/loyalty/tiers/tiers.scheduler.ts`
 - `tests/backend/unit/modules/tiers-math.test.ts`
+- `tests/backend/unit/modules/tiers-queries-validation.test.ts`
 - `tests/backend/integration/phase5/helpers.ts`
 - `tests/backend/integration/phase5/tiers-qualification-refund.integration.test.ts`
 - `tests/backend/integration/phase5/tiers-season-policy-reads.integration.test.ts`
 - `tests/backend/integration/phase5/tiers-concurrency-rollback.integration.test.ts`
+- `tests/backend/integration/phase5/tiers-operational-polish.integration.test.ts`
 - `postman/tier-engine-phase5.collection.json`
 - `docs/PHASE_05_IMPLEMENTATION_REPORT.md`
 
 ### Modified
 - `apps/backend/prisma/schema.prisma`
+- `apps/backend/src/app.ts` (mounted `GET /api/merchant/loyalty/customers/:customerId/membership` and `GET /api/merchant/loyalty/tier-history`)
 - `apps/backend/src/config/env.ts`
 - `apps/backend/src/server.ts`
 - `apps/backend/src/modules/loyalty/program/program.repository.ts`
@@ -72,8 +78,8 @@
 |---|---|---|
 | Typecheck | `npm run typecheck` | PASS (exit 0) |
 | Lint | `npm run lint` | PASS (exit 0, 0 errors, 0 warnings) |
-| Unit Tests | `npm test` | PASS — 57/57 tests across 16 suites |
-| MySQL Integration Tests | `npm run test:db --workspace apps/backend` | PASS — 42/42 tests across 13 suites (`loyalty_engine_test`) |
+| Unit Tests | `npm test` | PASS — 59/59 tests across 17 suites |
+| MySQL Integration Tests | `npm run test:db --workspace apps/backend` | PASS — 44/44 tests across 14 suites (`loyalty_engine_test`) |
 | Build | `npm run build` | PASS (exit 0) |
 
 All 28 Phase 5 acceptance groups (T01–T28) are covered across unit tests (`tiers-math.test.ts`) and real MySQL integration tests (`tests/backend/integration/phase5/*.integration.test.ts` + Phase 1–4 regression suites).

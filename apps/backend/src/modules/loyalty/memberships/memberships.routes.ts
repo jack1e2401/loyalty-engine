@@ -7,32 +7,15 @@ import { prisma } from "../../../lib/prisma.js";
 import { readRouteId } from "../../../lib/request-params.js";
 import { authenticate, requirePermission } from "../../../middleware/auth.js";
 import { buildQualificationProgress } from "../tiers/tiers.math.js";
-import { getMembershipTierHistory } from "../tiers/tiers.service.js";
-import type { MembershipQualificationProgressDto } from "../tiers/tiers.types.js";
+import {
+  getCustomerMembership,
+  getMembershipTierHistory,
+  listMerchantTierHistory,
+  readTierHistoryQueryFilter,
+} from "../tiers/tiers.service.js";
+import type { MerchantCustomerMembershipDto } from "../tiers/tiers.types.js";
 
-export interface MerchantMembershipListItemDto {
-  id: number;
-  programId: number;
-  customerId: number;
-  joinedAt: string;
-  customer: {
-    id: number;
-    externalCustomerId: string;
-    email: string | null;
-    phone: string | null;
-    displayName: string | null;
-  };
-  tier: {
-    id: number;
-    code: string;
-    name: string;
-    threshold: string;
-    multiplier: string;
-    color: string | null;
-    icon: string | null;
-  } | null;
-  qualification: MembershipQualificationProgressDto;
-}
+export type MerchantMembershipListItemDto = MerchantCustomerMembershipDto;
 
 function readMembershipFilters(query: Record<string, unknown>): {
   tierCode?: string;
@@ -150,6 +133,7 @@ loyaltyMembershipRoutes.get(
       programId: row.programId,
       customerId: row.customerId,
       joinedAt: row.joinedAt.toISOString(),
+      tierChangedAt: row.tierChangedAt ? row.tierChangedAt.toISOString() : null,
       customer: row.customer,
       tier: row.tier
         ? {
@@ -185,6 +169,36 @@ loyaltyMembershipRoutes.get(
     const membershipId = readRouteId(request.params.membershipId);
     const pagination = readPaginationQuery(request.query as Record<string, unknown>);
     const result = await getMembershipTierHistory(merchantId, membershipId, pagination);
+    response.json(result);
+  },
+);
+
+export const loyaltyCustomerMembershipRoutes = Router({ mergeParams: true });
+
+loyaltyCustomerMembershipRoutes.get(
+  "/",
+  authenticate,
+  requirePermission(PERMISSION.LOYALTY_PROGRAM_READ),
+  async (request, response) => {
+    const merchantId = response.locals.user.merchantId!;
+    const customerId = readRouteId(request.params.customerId);
+    const result = await getCustomerMembership(merchantId, customerId);
+    response.json(result);
+  },
+);
+
+export const loyaltyTierHistoryRoutes = Router();
+
+loyaltyTierHistoryRoutes.get(
+  "/",
+  authenticate,
+  requirePermission(PERMISSION.LOYALTY_PROGRAM_READ),
+  async (request, response) => {
+    const merchantId = response.locals.user.merchantId!;
+    const query = request.query as Record<string, unknown>;
+    const pagination = readPaginationQuery(query);
+    const filter = readTierHistoryQueryFilter(query);
+    const result = await listMerchantTierHistory(merchantId, filter, pagination);
     response.json(result);
   },
 );

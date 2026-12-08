@@ -6,7 +6,11 @@ import { adminMerchantRoutes } from "./modules/admin/merchants/admin-merchants.r
 import { engineCustomerRoutes } from "./modules/engine/customers/customers.routes.js";
 import { engineEventsRoutes, loyaltyEventsRoutes } from "./modules/engine/events/events.routes.js";
 import { engineProgramRoutes } from "./modules/engine/program/program.routes.js";
-import { loyaltyMembershipRoutes } from "./modules/loyalty/memberships/memberships.routes.js";
+import {
+  loyaltyCustomerMembershipRoutes,
+  loyaltyMembershipRoutes,
+  loyaltyTierHistoryRoutes,
+} from "./modules/loyalty/memberships/memberships.routes.js";
 import {
   enginePointsRoutes,
   loyaltyMerchantPointsRoutes,
@@ -32,8 +36,10 @@ app.use("/api/merchant/users", merchantUserRoutes);
 app.use("/api/merchant/api-keys", merchantApiKeyRoutes);
 app.use("/api/merchant/loyalty/program", loyaltyProgramRoutes);
 app.use("/api/merchant/loyalty/memberships", loyaltyMembershipRoutes);
+app.use("/api/merchant/loyalty/tier-history", loyaltyTierHistoryRoutes);
 app.use("/api/merchant/loyalty/events", loyaltyEventsRoutes);
 app.use("/api/merchant/loyalty/points", loyaltyMerchantPointsRoutes);
+app.use("/api/merchant/loyalty/customers/:customerId/membership", loyaltyCustomerMembershipRoutes);
 app.use("/api/merchant/loyalty/customers/:customerId/points", loyaltyPointsRoutes);
 app.use("/api/engine/v1/customers/:customerId/points", enginePointsRoutes);
 app.use("/api/engine/v1/customers", engineCustomerRoutes);

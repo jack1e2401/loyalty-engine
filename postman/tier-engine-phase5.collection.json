@@ -108,6 +108,59 @@
           "raw": "{\n  \"eventId\": \"pos01:evt_tier_refund_001\",\n  \"type\": \"ORDER_REFUNDED\",\n  \"externalCustomerId\": \"{{customerExternalId}}\",\n  \"occurredAt\": \"{{occurredAt}}\",\n  \"data\": { \"orderId\": \"pos01:ORD_TIER_001\", \"refundType\": \"FULL\", \"refundAmount\": \"6000000\", \"currency\": \"VND\" }\n}"
         }
       }
+    },
+    {
+      "name": "9. GET Control-Plane Customer Membership (Customer 360)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200 and membership DTO present', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.membership).to.be.an('object');",
+              "  pm.expect(body.membership.qualification).to.be.an('object');",
+              "  pm.expect(body.membership).to.have.property('tierChangedAt');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{ownerToken}}" }],
+        "url": "{{baseUrl}}/api/merchant/loyalty/customers/{{customerId}}/membership"
+      }
+    },
+    {
+      "name": "10. GET Merchant-Wide Tier History Audit Feed",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200 and paginated history with customer info', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.history).to.be.an('array');",
+              "  pm.expect(body.pagination).to.be.an('object');",
+              "  if (body.history.length > 0) {",
+              "    pm.expect(body.history[0]).to.have.property('customerId');",
+              "    pm.expect(body.history[0]).to.have.property('externalCustomerId');",
+              "  }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{ownerToken}}" }],
+        "url": "{{baseUrl}}/api/merchant/loyalty/tier-history?page=1&limit=20"
+      }
     }
   ]
 }

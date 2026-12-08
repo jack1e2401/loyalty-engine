@@ -42,6 +42,44 @@ export interface TierHistoryEntryDto {
   createdAt: string;
 }
 
+export interface MerchantTierHistoryItemDto extends TierHistoryEntryDto {
+  customerId: number;
+  externalCustomerId: string;
+}
+
+export interface TierHistoryQueryFilter {
+  reason?: TierChangeReason;
+  seasonNumber?: number;
+  customerId?: number;
+  from?: Date;
+  to?: Date;
+}
+
+export interface MerchantCustomerMembershipDto {
+  id: number;
+  programId: number;
+  customerId: number;
+  joinedAt: string;
+  tierChangedAt: string | null;
+  customer: {
+    id: number;
+    externalCustomerId: string;
+    email: string | null;
+    phone: string | null;
+    displayName: string | null;
+  };
+  tier: {
+    id: number;
+    code: string;
+    name: string;
+    threshold: string;
+    multiplier: string;
+    color: string | null;
+    icon: string | null;
+  } | null;
+  qualification: MembershipQualificationProgressDto;
+}
+
 export interface SeasonResetBatchResult {
   programsChecked: number;
   programsReset: number;
