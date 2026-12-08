@@ -1,11 +1,12 @@
 import type { RequestHandler } from "express";
+import { HttpError } from "../../../lib/http-error.js";
 import { readPaginationQuery } from "../../../lib/pagination.js";
 import { readRouteId } from "../../../lib/request-params.js";
 import {
   pointEngineService,
   resolvePositiveAdjustExpiryFromPolicy,
 } from "./points.service.js";
-import type { PointMutationResult } from "./points.types.js";
+import { RESERVED_DOMAIN_SOURCES, type PointMutationResult } from "./points.types.js";
 import {
   readAdjustPayload,
   readBurnPayload,
@@ -58,11 +59,18 @@ export const engineGetLots: RequestHandler = async (request, response) => {
   response.json(lots);
 };
 
+function assertNotReservedDomainSource(source: string): void {
+  if (RESERVED_DOMAIN_SOURCES.has(source.trim().toUpperCase())) {
+    throw new HttpError(409, "DOMAIN_OWNED_LEDGER", false);
+  }
+}
+
 export const engineEarnPoints: RequestHandler = async (request, response) => {
   const apiKey = response.locals.apiKey!;
   const customerId = readRouteId(request.params.customerId);
   const idempotencyKey = readBusinessKey(request.header("idempotency-key"));
   const payload = readEarnPayload(request.body);
+  assertNotReservedDomainSource(payload.source);
 
   const result = await pointEngineService.earn({
     merchantId: apiKey.merchantId,
@@ -84,6 +92,7 @@ export const engineBurnPoints: RequestHandler = async (request, response) => {
   const customerId = readRouteId(request.params.customerId);
   const idempotencyKey = readBusinessKey(request.header("idempotency-key"));
   const payload = readBurnPayload(request.body);
+  assertNotReservedDomainSource(payload.source);
 
   const result = await pointEngineService.burn({
     merchantId: apiKey.merchantId,
@@ -104,6 +113,7 @@ export const engineReversePoints: RequestHandler = async (request, response) => 
   const customerId = readRouteId(request.params.customerId);
   const idempotencyKey = readBusinessKey(request.header("idempotency-key"));
   const payload = readReversePayload(request.body);
+  assertNotReservedDomainSource(payload.source);
 
   const result = await pointEngineService.reverse({
     merchantId: apiKey.merchantId,
@@ -154,6 +164,7 @@ export const merchantAdjustPoints: RequestHandler = async (request, response) =>
   const customerId = readRouteId(request.params.customerId);
   const idempotencyKey = readBusinessKey(request.header("idempotency-key"));
   const payload = readAdjustPayload(request.body);
+  assertNotReservedDomainSource(payload.source);
 
   let resolvedExpiresAt: Date | null = null;
   let expiresAtSource: "EXPLICIT" | "POLICY_DEFAULT" | "NONE" = "NONE";
@@ -191,6 +202,7 @@ export const merchantReversePoints: RequestHandler = async (request, response) =
   const customerId = readRouteId(request.params.customerId);
   const idempotencyKey = readBusinessKey(request.header("idempotency-key"));
   const payload = readReversePayload(request.body);
+  assertNotReservedDomainSource(payload.source);
 
   const result = await pointEngineService.reverse({
     merchantId,

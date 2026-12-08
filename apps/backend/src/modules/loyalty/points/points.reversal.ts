@@ -16,13 +16,14 @@ import {
   type LockedLot,
 } from "./points.repository.js";
 import { executeWalletMutationInTx, runWalletMutation, type WalletMutationContext } from "./points.tx.js";
-import type {
-  PointAllocationItem,
-  PointDebtAllocationItem,
-  PointEngineHooks,
-  PointLedgerMetadata,
-  PointMutationResult,
-  ReversePointsInput,
+import {
+  RESERVED_DOMAIN_SOURCES,
+  type PointAllocationItem,
+  type PointDebtAllocationItem,
+  type PointEngineHooks,
+  type PointLedgerMetadata,
+  type PointMutationResult,
+  type ReversePointsInput,
 } from "./points.types.js";
 
 async function reverseEarnInTx(
@@ -274,7 +275,11 @@ async function reverseBurnInTx(
   );
 }
 
-function buildReverseTxParams(input: ReversePointsInput, hooks?: PointEngineHooks) {
+function buildReverseTxParams(
+  input: ReversePointsInput,
+  hooks?: PointEngineHooks,
+  options?: { rejectDomainOwnedOriginal?: boolean },
+) {
   const requestHash = computePointRequestHash({
     operation: "REVERSE",
     customerId: input.customerId,
@@ -304,6 +309,13 @@ function buildReverseTxParams(input: ReversePointsInput, hooks?: PointEngineHook
         throw new HttpError(404, "LEDGER_NOT_FOUND");
       }
 
+      if (
+        options?.rejectDomainOwnedOriginal &&
+        RESERVED_DOMAIN_SOURCES.has(original.source.trim().toUpperCase())
+      ) {
+        throw new HttpError(409, "DOMAIN_OWNED_LEDGER", false);
+      }
+
       const existingReversal = await findReversalOfLedgerLocked(ctx.tx, original.id);
       if (existingReversal) {
         throw new HttpError(409, "ALREADY_REVERSED");
@@ -325,12 +337,12 @@ export async function reversePointsInTx(
   input: ReversePointsInput,
   hooks?: PointEngineHooks,
 ): Promise<PointMutationResult> {
-  return executeWalletMutationInTx(tx, buildReverseTxParams(input, hooks));
+  return executeWalletMutationInTx(tx, buildReverseTxParams(input, hooks, { rejectDomainOwnedOriginal: false }));
 }
 
 export async function reversePoints(
   input: ReversePointsInput,
   hooks?: PointEngineHooks,
 ): Promise<PointMutationResult> {
-  return runWalletMutation(buildReverseTxParams(input, hooks));
+  return runWalletMutation(buildReverseTxParams(input, hooks, { rejectDomainOwnedOriginal: true }));
 }

@@ -4,7 +4,11 @@ import { HttpError } from "../../../lib/http-error.js";
 import { buildPaginationMeta, readPaginationQuery, type PaginationMeta } from "../../../lib/pagination.js";
 import { PERMISSION } from "../../../lib/permissions.js";
 import { prisma } from "../../../lib/prisma.js";
+import { readRouteId } from "../../../lib/request-params.js";
 import { authenticate, requirePermission } from "../../../middleware/auth.js";
+import { buildQualificationProgress } from "../tiers/tiers.math.js";
+import { getMembershipTierHistory } from "../tiers/tiers.service.js";
+import type { MembershipQualificationProgressDto } from "../tiers/tiers.types.js";
 
 export interface MerchantMembershipListItemDto {
   id: number;
@@ -27,6 +31,7 @@ export interface MerchantMembershipListItemDto {
     color: string | null;
     icon: string | null;
   } | null;
+  qualification: MembershipQualificationProgressDto;
 }
 
 function readMembershipFilters(query: Record<string, unknown>): {
@@ -71,9 +76,22 @@ loyaltyMembershipRoutes.get(
 
     const program = await prisma.loyaltyProgram.findUnique({
       where: { merchantId },
-      select: { id: true },
+      select: {
+        id: true,
+        currentSeasonNumber: true,
+        nextResetAt: true,
+        activeVersion: {
+          select: {
+            qualificationMode: true,
+            tiers: {
+              orderBy: { sortOrder: "asc" },
+              select: { code: true, threshold: true },
+            },
+          },
+        },
+      },
     });
-    if (!program) {
+    if (!program || !program.activeVersion) {
       throw new HttpError(404, "PROGRAM_NOT_CONFIGURED");
     }
 
@@ -144,9 +162,29 @@ loyaltyMembershipRoutes.get(
             icon: row.tier.icon,
           }
         : null,
+      qualification: buildQualificationProgress({
+        mode: program.activeVersion!.qualificationMode,
+        qualificationValue: FixedDecimal.parse(row.qualificationValue.toString()),
+        tiers: program.activeVersion!.tiers,
+        seasonNumber: program.currentSeasonNumber,
+        nextResetAt: program.nextResetAt,
+      }),
     }));
 
     const paginationMeta: PaginationMeta = buildPaginationMeta(pagination.page, pagination.limit, total);
     response.json({ memberships, pagination: paginationMeta });
+  },
+);
+
+loyaltyMembershipRoutes.get(
+  "/:membershipId/tier-history",
+  authenticate,
+  requirePermission(PERMISSION.LOYALTY_PROGRAM_READ),
+  async (request, response) => {
+    const merchantId = response.locals.user.merchantId!;
+    const membershipId = readRouteId(request.params.membershipId);
+    const pagination = readPaginationQuery(request.query as Record<string, unknown>);
+    const result = await getMembershipTierHistory(merchantId, membershipId, pagination);
+    response.json(result);
   },
 );

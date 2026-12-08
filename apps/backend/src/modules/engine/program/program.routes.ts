@@ -17,6 +17,9 @@ engineProgramRoutes.get(
       programId: program.programId,
       activePolicy: program.activePolicy,
       activationMode: program.activationMode,
+      currentSeasonNumber: program.currentSeasonNumber,
+      seasonStartedAt: program.seasonStartedAt,
+      nextResetAt: program.nextResetAt,
     });
   },
 );

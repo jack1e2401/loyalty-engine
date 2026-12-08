@@ -126,16 +126,21 @@ enum EarnRuleEffectType {
 }
 
 model LoyaltyProgram {
-  id              Int                    @id @default(autoincrement())
-  merchantId      Int                    @unique
-  activeVersionId Int?                   @unique
-  pendingConfig   Json?
-  createdAt       DateTime               @default(now())
-  updatedAt       DateTime               @updatedAt
-  merchant        Merchant               @relation(fields: [merchantId], references: [id])
-  activeVersion   LoyaltyPolicyVersion?  @relation("ActiveProgramPolicy", fields: [activeVersionId], references: [id], onDelete: Restrict)
-  versions        LoyaltyPolicyVersion[] @relation("ProgramPolicyVersions")
-  memberships     LoyaltyMembership[]
+  id                  Int                    @id @default(autoincrement())
+  merchantId          Int                    @unique
+  activeVersionId     Int?                   @unique
+  pendingConfig       Json?
+  currentSeasonNumber Int?
+  seasonStartedAt     DateTime?
+  nextResetAt         DateTime?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  merchant            Merchant               @relation(fields: [merchantId], references: [id])
+  activeVersion       LoyaltyPolicyVersion?  @relation("ActiveProgramPolicy", fields: [activeVersionId], references: [id], onDelete: Restrict)
+  versions            LoyaltyPolicyVersion[] @relation("ProgramPolicyVersions")
+  memberships         LoyaltyMembership[]
+
+  @@index([nextResetAt])
 }
 
 model LoyaltyPolicyVersion {
@@ -163,18 +168,20 @@ model LoyaltyPolicyVersion {
 }
 
 model LoyaltyTier {
-  id              Int                  @id @default(autoincrement())
-  policyVersionId Int
-  code            String               @db.VarChar(64)
-  name            String               @db.VarChar(100)
-  threshold       Decimal              @db.Decimal(38, 12)
-  multiplier      Decimal              @db.Decimal(10, 4)
-  color           String?              @db.VarChar(16)
-  icon            String?              @db.VarChar(191)
-  sortOrder       Int                  @default(0)
-  createdAt       DateTime             @default(now())
-  policyVersion   LoyaltyPolicyVersion @relation(fields: [policyVersionId], references: [id], onDelete: Cascade)
-  memberships     LoyaltyMembership[]
+  id                    Int                  @id @default(autoincrement())
+  policyVersionId       Int
+  code                  String               @db.VarChar(64)
+  name                  String               @db.VarChar(100)
+  threshold             Decimal              @db.Decimal(38, 12)
+  multiplier            Decimal              @db.Decimal(10, 4)
+  color                 String?              @db.VarChar(16)
+  icon                  String?              @db.VarChar(191)
+  sortOrder             Int                  @default(0)
+  createdAt             DateTime             @default(now())
+  policyVersion         LoyaltyPolicyVersion @relation(fields: [policyVersionId], references: [id], onDelete: Cascade)
+  memberships           LoyaltyMembership[]
+  previousTierHistories LoyaltyTierHistory[] @relation("PreviousTierHistory")
+  newTierHistories      LoyaltyTierHistory[] @relation("NewTierHistory")
 
   @@unique([policyVersionId, code])
   @@unique([policyVersionId, threshold])
@@ -198,19 +205,52 @@ model LoyaltyEarnRule {
 }
 
 model LoyaltyMembership {
-  id         Int            @id @default(autoincrement())
-  programId  Int
-  customerId Int            @unique
-  tierId     Int?
-  joinedAt   DateTime       @default(now())
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @updatedAt
-  program    LoyaltyProgram @relation(fields: [programId], references: [id], onDelete: Restrict)
-  customer   Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  tier       LoyaltyTier?   @relation(fields: [tierId], references: [id], onDelete: Restrict)
+  id                 Int                  @id @default(autoincrement())
+  programId          Int
+  customerId         Int                  @unique
+  tierId             Int?
+  qualificationValue Decimal              @default(0) @db.Decimal(38, 12)
+  tierChangedAt      DateTime?
+  joinedAt           DateTime             @default(now())
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  program            LoyaltyProgram       @relation(fields: [programId], references: [id], onDelete: Restrict)
+  customer           Customer             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  tier               LoyaltyTier?         @relation(fields: [tierId], references: [id], onDelete: Restrict)
+  tierHistory        LoyaltyTierHistory[]
 
   @@unique([programId, customerId])
   @@index([programId, tierId])
+}
+
+enum TierChangeReason {
+  ORDER_PAID
+  ORDER_REFUNDED
+  POLICY_APPLIED
+  SEASON_RESET
+}
+
+model LoyaltyTierHistory {
+  id                   Int               @id @default(autoincrement())
+  membershipId         Int
+  previousTierId       Int?
+  newTierId            Int?
+  qualificationBefore  Decimal           @db.Decimal(38, 12)
+  qualificationAfter   Decimal           @db.Decimal(38, 12)
+  seasonNumber         Int?
+  previousSeasonNumber Int?
+  reason               TierChangeReason
+  eventId              Int?
+  createdAt            DateTime          @default(now())
+  membership           LoyaltyMembership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  previousTier         LoyaltyTier?      @relation("PreviousTierHistory", fields: [previousTierId], references: [id], onDelete: Restrict)
+  newTier              LoyaltyTier?      @relation("NewTierHistory", fields: [newTierId], references: [id], onDelete: Restrict)
+  event                LoyaltyEvent?     @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+  @@index([membershipId, createdAt, id])
+  @@index([eventId])
+  @@index([previousTierId])
+  @@index([newTierId])
 }
 
 enum PointLedgerType {
@@ -305,8 +345,9 @@ model LoyaltyEvent {
   occurredAt  DateTime
   receivedAt  DateTime           @default(now())
   processedAt DateTime
-  merchant    Merchant           @relation(fields: [merchantId], references: [id], onDelete: Restrict)
-  customer    Customer           @relation(fields: [merchantId, customerId], references: [merchantId, id], onDelete: Restrict)
+  merchant      Merchant             @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  customer      Customer             @relation(fields: [merchantId, customerId], references: [merchantId, id], onDelete: Restrict)
+  tierHistories LoyaltyTierHistory[]
 
   @@unique([merchantId, eventId])
   @@unique([merchantId, type, orderId])

@@ -1,0 +1,113 @@
+{
+  "info": {
+    "name": "Loyalty Engine — Phase 5 (Tier Engine)",
+    "description": "Runnable Postman collection for Phase 5 Tier Engine MVP: Program (seasonal & non-seasonal), ORDER_PAID/ORDER_REFUNDED qualification effects, Membership progress reads, Tier History pagination, and DOMAIN_OWNED_LEDGER reversal guard.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001" },
+    { "key": "adminKey", "value": "local-dev-admin-api-key-change-me" },
+    { "key": "ownerToken", "value": "" },
+    { "key": "eventsApiKey", "value": "" },
+    { "key": "customerExternalId", "value": "CUS_TIER_001" },
+    { "key": "membershipId", "value": "" },
+    { "key": "customerId", "value": "" },
+    { "key": "paidLedgerId", "value": "" },
+    { "key": "occurredAt", "value": "2026-12-08T08:00:00Z" }
+  ],
+  "item": [
+    {
+      "name": "1. Configure Tier Program (POINTS, Non-Seasonal)",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{ownerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/merchant/loyalty/program",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"earn\": { \"base\": { \"amountPerPoint\": \"10000\" }, \"cap\": null, \"rules\": [] },\n  \"expiration\": { \"mode\": \"NEVER\", \"expiryDays\": null },\n  \"qualification\": { \"mode\": \"POINTS\", \"sources\": [\"BASE\", \"TIER_BONUS\"] },\n  \"tiers\": [\n    { \"code\": \"BRONZE\", \"name\": \"Bronze\", \"threshold\": \"0\", \"multiplier\": \"1\", \"color\": \"#CD7F32\", \"icon\": null },\n    { \"code\": \"SILVER\", \"name\": \"Silver\", \"threshold\": \"500\", \"multiplier\": \"1.2\", \"color\": \"#C0C0C0\", \"icon\": null },\n    { \"code\": \"GOLD\", \"name\": \"Gold\", \"threshold\": \"1000\", \"multiplier\": \"1.5\", \"color\": \"#FFD700\", \"icon\": null },\n    { \"code\": \"PLATINUM\", \"name\": \"Platinum\", \"threshold\": \"2000\", \"multiplier\": \"2\", \"color\": \"#E5E4E2\", \"icon\": null }\n  ],\n  \"season\": { \"enabled\": false, \"durationMonths\": null, \"resetMapping\": null }\n}"
+        }
+      }
+    },
+    {
+      "name": "2. GET Program (with season metadata)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{ownerToken}}" }],
+        "url": "{{baseUrl}}/api/merchant/loyalty/program"
+      }
+    },
+    {
+      "name": "3. POST ORDER_PAID (Promotes BRONZE -> SILVER)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-API-Key", "value": "{{eventsApiKey}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/engine/v1/events",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventId\": \"pos01:evt_tier_paid_001\",\n  \"type\": \"ORDER_PAID\",\n  \"externalCustomerId\": \"{{customerExternalId}}\",\n  \"occurredAt\": \"{{occurredAt}}\",\n  \"data\": { \"orderId\": \"pos01:ORD_TIER_001\", \"amount\": \"6000000\", \"currency\": \"VND\" }\n}"
+        }
+      }
+    },
+    {
+      "name": "4. GET Merchant Memberships (with qualification progress)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{ownerToken}}" }],
+        "url": "{{baseUrl}}/api/merchant/loyalty/memberships?page=1&limit=20"
+      }
+    },
+    {
+      "name": "5. GET Membership Tier History",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{ownerToken}}" }],
+        "url": "{{baseUrl}}/api/merchant/loyalty/memberships/{{membershipId}}/tier-history?page=1&limit=20"
+      }
+    },
+    {
+      "name": "6. GET Engine Customer Membership (with qualification progress)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "X-API-Key", "value": "{{eventsApiKey}}" }],
+        "url": "{{baseUrl}}/api/engine/v1/customers/by-external/{{customerExternalId}}/membership"
+      }
+    },
+    {
+      "name": "7. POST Control-Plane Reverse on EVENT_ENGINE Ledger (Expect 409 DOMAIN_OWNED_LEDGER)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{ownerToken}}" },
+          { "key": "Idempotency-Key", "value": "admin:bypass_check:reverse" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/merchant/loyalty/customers/{{customerId}}/points/reverse",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"originalLedgerId\": {{paidLedgerId}},\n  \"source\": \"PORTAL_ADMIN\",\n  \"referenceId\": \"CSKH_BYPASS\",\n  \"reason\": \"Verify domain guard\"\n}"
+        }
+      }
+    },
+    {
+      "name": "8. POST ORDER_REFUNDED (Downgrades SILVER -> BRONZE)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-API-Key", "value": "{{eventsApiKey}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/engine/v1/events",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventId\": \"pos01:evt_tier_refund_001\",\n  \"type\": \"ORDER_REFUNDED\",\n  \"externalCustomerId\": \"{{customerExternalId}}\",\n  \"occurredAt\": \"{{occurredAt}}\",\n  \"data\": { \"orderId\": \"pos01:ORD_TIER_001\", \"refundType\": \"FULL\", \"refundAmount\": \"6000000\", \"currency\": \"VND\" }\n}"
+        }
+      }
+    }
+  ]
+}

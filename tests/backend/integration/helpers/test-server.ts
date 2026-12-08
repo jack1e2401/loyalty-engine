@@ -137,6 +137,7 @@ export async function startIntegrationTestContext(): Promise<TestContext> {
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   async function resetDatabase(): Promise<void> {
+    await prisma.loyaltyTierHistory.deleteMany();
     await prisma.loyaltyEvent.deleteMany();
     await prisma.pointLot.deleteMany();
     await prisma.pointLedger.updateMany({ data: { reversalOfId: null } });

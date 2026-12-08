@@ -4,10 +4,23 @@ import { HttpError } from "../../../lib/http-error.js";
 import { prisma } from "../../../lib/prisma.js";
 import { earnPointsInTx } from "../../loyalty/points/points.mutations.js";
 import { resolveExpiryFromPolicyVersion } from "../../loyalty/points/points.policy-bridge.js";
+import { lockWalletForUpdate } from "../../loyalty/points/points.repository.js";
 import { reversePointsInTx } from "../../loyalty/points/points.reversal.js";
 import { delayWithJitter, isRetryableDbConcurrencyError } from "../../loyalty/points/points.tx.js";
 import { evaluateEarnPreview } from "../../loyalty/program/program.evaluator.js";
 import { findActiveProgramPolicyInTx } from "../../loyalty/program/program.repository.js";
+import {
+  lockMembershipForUpdateByCustomerId,
+  lockProgramForShareByMerchantId,
+} from "../../loyalty/tiers/tiers.locks.js";
+import { computeOrderPaidQualificationDelta } from "../../loyalty/tiers/tiers.math.js";
+import {
+  applyOrderPaidQualificationInTx,
+  applyOrderRefundedQualificationInTx,
+  ensureProgramSeasonCurrentInTx,
+  insertTierHistoryInTx,
+  type PendingTierHistoryInsert,
+} from "../../loyalty/tiers/tiers.service.js";
 import { identifyCustomerInTx } from "../customers/customers.repository.js";
 import { buildEventPointBusinessKey, computeEventPayloadHash, toCanonicalEventPayload } from "./events.hash.js";
 import { engineEventsRepository, toEventResponseDto } from "./events.repository.js";
@@ -43,24 +56,112 @@ function mapPointConflictError(error: unknown): never {
   throw error;
 }
 
+interface EventTxOutcome {
+  customerId: number;
+  status: LoyaltyEventStatus;
+  ledgerId: number | null;
+  result: EventResultPayload;
+  historyInsert: PendingTierHistoryInsert | null;
+  replayedEventDto?: EventResponseDto;
+}
+
+async function checkCommittedEventInTx(
+  tx: Prisma.TransactionClient,
+  merchantId: number,
+  customerId: number,
+  input: ProcessEventInput,
+): Promise<EventTxOutcome | null> {
+  // Current read on LoyaltyEvent after acquiring PointWallet lock to prevent REPEATABLE READ stale replay/conflict.
+  const committedByEventId = await tx.$queryRaw<
+    Array<{
+      id: number | bigint;
+      eventId: string;
+      type: ProcessEventInput["type"];
+      payloadHash: string;
+      status: LoyaltyEventStatus;
+      ledgerId: number | bigint | null;
+      result: unknown;
+    }>
+  >`
+    SELECT id, eventId, type, payloadHash, status, ledgerId, result
+    FROM LoyaltyEvent
+    WHERE merchantId = ${merchantId} AND eventId = ${input.eventId}
+    LIMIT 1
+    FOR SHARE
+  `;
+  if (committedByEventId[0]) {
+    const row = committedByEventId[0];
+    if (row.payloadHash === computeEventPayloadHash(toCanonicalEventPayload(input))) {
+      const parsedResult = (typeof row.result === "string" ? JSON.parse(row.result) : row.result) as EventResultPayload;
+      return {
+        customerId,
+        status: row.status,
+        ledgerId: row.ledgerId === null ? null : Number(row.ledgerId),
+        result: parsedResult,
+        historyInsert: null,
+        replayedEventDto: {
+          eventId: row.eventId,
+          type: row.type,
+          status: row.status,
+          result: parsedResult,
+        },
+      };
+    }
+    throw new HttpError(409, "EVENT_ID_CONFLICT", false);
+  }
+  const committedByBusiness = await tx.$queryRaw<Array<{ id: number | bigint }>>`
+    SELECT id
+    FROM LoyaltyEvent
+    WHERE merchantId = ${merchantId} AND type = ${input.type} AND orderId = ${input.data.orderId}
+    LIMIT 1
+    FOR SHARE
+  `;
+  if (committedByBusiness[0]) {
+    throw new HttpError(409, "DUPLICATE_BUSINESS_EVENT", false);
+  }
+  return null;
+}
+
 async function handleOrderPaidInTx(
   tx: Prisma.TransactionClient,
   merchantId: number,
   apiKeyId: number,
   input: OrderPaidEventInput,
   effectiveNow: Date,
-): Promise<{ customerId: number; status: LoyaltyEventStatus; ledgerId: number | null; result: EventResultPayload }> {
-  const policy = await findActiveProgramPolicyInTx(tx, merchantId);
+): Promise<EventTxOutcome> {
+  const lockedProgram = await ensureProgramSeasonCurrentInTx(tx, merchantId, effectiveNow);
+  if (!lockedProgram || lockedProgram.activeVersionId === null) {
+    throw new HttpError(409, "PROGRAM_NOT_CONFIGURED", false);
+  }
+
+  const policy = await findActiveProgramPolicyInTx(tx, merchantId, lockedProgram);
   if (!policy) {
     throw new HttpError(409, "PROGRAM_NOT_CONFIGURED", false);
   }
 
-  const identified = await identifyCustomerInTx(tx, merchantId, {
-    externalCustomerId: input.externalCustomerId,
-  });
+  const identified = await identifyCustomerInTx(
+    tx,
+    merchantId,
+    { externalCustomerId: input.externalCustomerId },
+    effectiveNow,
+  );
   const customerId = identified.customer.id;
-  const tierCode =
-    policy.config.qualification.mode === "NONE" ? null : (identified.membership?.tier?.code ?? null);
+
+  // Enforce strict lock order: LoyaltyProgram -> PointWallet -> LoyaltyMembership.
+  await lockWalletForUpdate(tx, merchantId, customerId, false);
+  const replayed = await checkCommittedEventInTx(tx, merchantId, customerId, input);
+  if (replayed) return replayed;
+
+  const lockedMembership = await lockMembershipForUpdateByCustomerId(tx, policy.programId, customerId);
+  if (!lockedMembership) {
+    throw new HttpError(409, "PROGRAM_NOT_CONFIGURED", false);
+  }
+
+  const currentTier =
+    policy.config.qualification.mode === "NONE" || lockedMembership.tierId === null
+      ? null
+      : (policy.tiers.find((t) => t.id === lockedMembership.tierId) ?? null);
+  const tierCode = currentTier?.code ?? null;
 
   const breakdown = evaluateEarnPreview(
     policy.config,
@@ -82,7 +183,24 @@ async function handleOrderPaidInTx(
     throw new HttpError(500, "INTERNAL_ERROR", true);
   }
 
+  const qualificationDelta = computeOrderPaidQualificationDelta({
+    mode: policy.config.qualification.mode,
+    sources: policy.config.qualification.sources,
+    breakdown,
+    paidAmount: input.data.amount,
+    currency: input.data.currency,
+  });
+
   if (totalPoints.isZero()) {
+    const tierOutcome = await applyOrderPaidQualificationInTx(tx, {
+      membership: lockedMembership,
+      mode: policy.config.qualification.mode,
+      policyVersion: policy.version,
+      tiers: policy.tiers,
+      currentSeasonNumber: policy.currentSeasonNumber,
+      delta: qualificationDelta,
+      effectiveNow,
+    });
     return {
       customerId,
       status: "NO_OP",
@@ -92,7 +210,9 @@ async function handleOrderPaidInTx(
         expiresAt: null,
         ledgerId: null,
         reason: "ZERO_POINTS",
+        qualification: tierOutcome.effect,
       },
+      historyInsert: tierOutcome.historyInsert,
     };
   }
 
@@ -125,6 +245,16 @@ async function handleOrderPaidInTx(
     mapPointConflictError(error);
   }
 
+  const tierOutcome = await applyOrderPaidQualificationInTx(tx, {
+    membership: lockedMembership,
+    mode: policy.config.qualification.mode,
+    policyVersion: policy.version,
+    tiers: policy.tiers,
+    currentSeasonNumber: policy.currentSeasonNumber,
+    delta: qualificationDelta,
+    effectiveNow,
+  });
+
   return {
     customerId,
     status: "PROCESSED",
@@ -133,7 +263,9 @@ async function handleOrderPaidInTx(
       earnedPoints: earnResult.amount,
       expiresAt: expiresAt ? expiresAt.toISOString() : null,
       ledgerId: String(earnResult.ledgerId),
+      qualification: tierOutcome.effect,
     },
+    historyInsert: tierOutcome.historyInsert,
   };
 }
 
@@ -143,7 +275,7 @@ async function handleOrderRefundedInTx(
   apiKeyId: number,
   input: OrderRefundedEventInput,
   effectiveNow: Date,
-): Promise<{ customerId: number; status: LoyaltyEventStatus; ledgerId: number | null; result: EventResultPayload }> {
+): Promise<EventTxOutcome> {
   const paidEvent = await engineEventsRepository.findByBusinessKey(
     tx,
     merchantId,
@@ -164,8 +296,39 @@ async function handleOrderRefundedInTx(
     throw new HttpError(409, "REFUND_MISMATCH", false);
   }
 
+  const lockedProgram = await ensureProgramSeasonCurrentInTx(tx, merchantId, effectiveNow);
+  if (!lockedProgram || lockedProgram.activeVersionId === null) {
+    throw new HttpError(409, "PROGRAM_NOT_CONFIGURED", false);
+  }
+
+  const policy = await findActiveProgramPolicyInTx(tx, merchantId, lockedProgram);
+  if (!policy) {
+    throw new HttpError(409, "PROGRAM_NOT_CONFIGURED", false);
+  }
+
   const customerId = paidEvent.customerId;
+  // Enforce strict lock order: LoyaltyProgram -> PointWallet -> LoyaltyMembership.
+  await lockWalletForUpdate(tx, merchantId, customerId, false);
+  const replayed = await checkCommittedEventInTx(tx, merchantId, customerId, input);
+  if (replayed) return replayed;
+
+  const lockedMembership = await lockMembershipForUpdateByCustomerId(tx, policy.programId, customerId);
+  if (!lockedMembership) {
+    throw new HttpError(409, "PROGRAM_NOT_CONFIGURED", false);
+  }
+
+  const paidResult = paidEvent.result as unknown as EventResultPayload;
+
   if (paidEvent.status === "NO_OP") {
+    const tierOutcome = await applyOrderRefundedQualificationInTx(tx, {
+      membership: lockedMembership,
+      mode: policy.config.qualification.mode,
+      policyVersion: policy.version,
+      tiers: policy.tiers,
+      currentSeasonNumber: policy.currentSeasonNumber,
+      paidQualification: paidResult.qualification,
+      effectiveNow,
+    });
     return {
       customerId,
       status: "NO_OP",
@@ -175,7 +338,9 @@ async function handleOrderRefundedInTx(
         ledgerId: null,
         originalLedgerId: null,
         reason: "ORIGINAL_PAID_NO_OP",
+        qualification: tierOutcome.effect,
       },
+      historyInsert: tierOutcome.historyInsert,
     };
   }
 
@@ -204,6 +369,16 @@ async function handleOrderRefundedInTx(
     mapPointConflictError(error);
   }
 
+  const tierOutcome = await applyOrderRefundedQualificationInTx(tx, {
+    membership: lockedMembership,
+    mode: policy.config.qualification.mode,
+    policyVersion: policy.version,
+    tiers: policy.tiers,
+    currentSeasonNumber: policy.currentSeasonNumber,
+    paidQualification: paidResult.qualification,
+    effectiveNow,
+  });
+
   const reversedMagnitude = FixedDecimal.ZERO.sub(FixedDecimal.parse(reverseResult.amount)).toString();
   return {
     customerId,
@@ -213,7 +388,9 @@ async function handleOrderRefundedInTx(
       reversedPoints: reversedMagnitude,
       ledgerId: String(reverseResult.ledgerId),
       originalLedgerId: String(originalLedgerId),
+      qualification: tierOutcome.effect,
     },
+    historyInsert: tierOutcome.historyInsert,
   };
 }
 
@@ -231,6 +408,11 @@ export const engineEventsService = {
       try {
         return await prisma.$transaction(
           async (tx) => {
+            const receivedAt = hooks?.now ? hooks.now() : new Date();
+            // Acquire LoyaltyProgram FOR SHARE BEFORE any snapshot read so REPEATABLE READ
+            // never straddles a concurrent policy activation or reset (without resetting on replay).
+            await lockProgramForShareByMerchantId(tx, merchantId);
+
             const existingByEventId = await engineEventsRepository.findByEventId(
               tx,
               merchantId,
@@ -253,13 +435,7 @@ export const engineEventsService = {
               throw new HttpError(409, "DUPLICATE_BUSINESS_EVENT", false);
             }
 
-            const receivedAt = hooks?.now ? hooks.now() : new Date();
-            let outcome: {
-              customerId: number;
-              status: LoyaltyEventStatus;
-              ledgerId: number | null;
-              result: EventResultPayload;
-            };
+            let outcome: EventTxOutcome;
 
             switch (input.type) {
               case "ORDER_PAID":
@@ -268,6 +444,10 @@ export const engineEventsService = {
               case "ORDER_REFUNDED":
                 outcome = await handleOrderRefundedInTx(tx, merchantId, apiKeyId, input, receivedAt);
                 break;
+            }
+
+            if (outcome.replayedEventDto) {
+              return outcome.replayedEventDto;
             }
 
             if (hooks?.afterPointMutationBeforeJournal) {
@@ -290,6 +470,10 @@ export const engineEventsService = {
               receivedAt,
               processedAt,
             });
+
+            if (outcome.historyInsert) {
+              await insertTierHistoryInTx(tx, outcome.historyInsert, created.id);
+            }
 
             return toEventResponseDto(created);
           },

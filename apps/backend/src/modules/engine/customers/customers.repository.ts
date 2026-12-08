@@ -2,6 +2,11 @@ import { Prisma } from "../../../generated/prisma/client.js";
 import { FixedDecimal } from "../../../lib/decimal.js";
 import { buildPaginationMeta, type PaginationMeta, type PaginationParams } from "../../../lib/pagination.js";
 import { prisma } from "../../../lib/prisma.js";
+import type { LockedProgramRow } from "../../loyalty/tiers/tiers.locks.js";
+import { buildQualificationProgress } from "../../loyalty/tiers/tiers.math.js";
+import { ensureProgramSeasonCurrentInTx } from "../../loyalty/tiers/tiers.service.js";
+import type { MembershipQualificationProgressDto } from "../../loyalty/tiers/tiers.types.js";
+import { isRetryableDbConcurrencyError } from "../../loyalty/points/points.tx.js";
 import type { CustomerLookupFilter, IdentifyCustomerInput } from "./customers.validation.js";
 
 export interface EngineMembershipTierDto {
@@ -20,6 +25,7 @@ export interface EngineMembershipDto {
   customerId: number;
   joinedAt: string;
   tier: EngineMembershipTierDto | null;
+  qualification: MembershipQualificationProgressDto;
 }
 
 export interface EngineCustomerDto {
@@ -84,25 +90,37 @@ function buildUpdateData(input: IdentifyCustomerInput): Prisma.CustomerUpdateInp
 }
 
 function isRetryableIdentifyError(error: unknown): boolean {
+  if (isRetryableDbConcurrencyError(error)) return true;
   if (typeof error !== "object" || error === null || !("code" in error)) return false;
   return error.code === "P2002" || error.code === "P2034";
 }
 
-function toMembershipDto(row: {
-  id: number;
-  programId: number;
-  customerId: number;
-  joinedAt: Date;
-  tier: {
+function toMembershipDto(
+  row: {
     id: number;
-    code: string;
-    name: string;
-    threshold: Prisma.Decimal;
-    multiplier: Prisma.Decimal;
-    color: string | null;
-    icon: string | null;
-  } | null;
-}): EngineMembershipDto {
+    programId: number;
+    customerId: number;
+    joinedAt: Date;
+    qualificationValue: Prisma.Decimal;
+    tier: {
+      id: number;
+      code: string;
+      name: string;
+      threshold: Prisma.Decimal;
+      multiplier: Prisma.Decimal;
+      color: string | null;
+      icon: string | null;
+    } | null;
+  },
+  program: {
+    currentSeasonNumber: number | null;
+    nextResetAt: Date | null;
+    activeVersion: {
+      qualificationMode: "POINTS" | "SPEND" | "NONE";
+      tiers: Array<{ code: string; threshold: Prisma.Decimal }>;
+    };
+  },
+): EngineMembershipDto {
   return {
     id: row.id,
     programId: row.programId,
@@ -119,6 +137,13 @@ function toMembershipDto(row: {
           icon: row.tier.icon,
         }
       : null,
+    qualification: buildQualificationProgress({
+      mode: program.activeVersion.qualificationMode,
+      qualificationValue: FixedDecimal.parse(row.qualificationValue.toString()),
+      tiers: program.activeVersion.tiers,
+      seasonNumber: program.currentSeasonNumber,
+      nextResetAt: program.nextResetAt,
+    }),
   };
 }
 
@@ -126,52 +151,68 @@ async function ensureMembershipInTx(
   tx: Prisma.TransactionClient,
   merchantId: number,
   customerId: number,
+  effectiveNow: Date,
+  prelockedProgram?: LockedProgramRow | null,
 ): Promise<EngineMembershipDto | null> {
-  const program = await tx.loyaltyProgram.findUnique({
-    where: { merchantId },
+  const lockedProgram =
+    prelockedProgram !== undefined
+      ? prelockedProgram
+      : await ensureProgramSeasonCurrentInTx(tx, merchantId, effectiveNow);
+  if (!lockedProgram || lockedProgram.activeVersionId === null) return null;
+
+  const activeVersion = await tx.loyaltyPolicyVersion.findUnique({
+    where: { id: lockedProgram.activeVersionId },
     include: {
-      activeVersion: {
-        include: {
-          tiers: { orderBy: { sortOrder: "asc" } },
-        },
-      },
+      tiers: { orderBy: { sortOrder: "asc" } },
     },
   });
-  if (!program || !program.activeVersion) return null;
+  if (!activeVersion) return null;
 
   const existingMembership = await tx.loyaltyMembership.findUnique({
     where: { customerId },
     include: { tier: true },
   });
   if (existingMembership) {
-    return toMembershipDto(existingMembership);
+    return toMembershipDto(existingMembership, {
+      currentSeasonNumber: lockedProgram.currentSeasonNumber,
+      nextResetAt: lockedProgram.nextResetAt,
+      activeVersion,
+    });
   }
 
   let defaultTierId: number | null = null;
-  if (program.activeVersion.qualificationMode !== "NONE") {
+  if (activeVersion.qualificationMode !== "NONE") {
     const defaultTier =
-      program.activeVersion.tiers.find((t) => FixedDecimal.parse(t.threshold.toString()).isZero()) ??
-      program.activeVersion.tiers[0] ??
+      activeVersion.tiers.find((t) => FixedDecimal.parse(t.threshold.toString()).isZero()) ??
+      activeVersion.tiers[0] ??
       null;
     defaultTierId = defaultTier?.id ?? null;
   }
 
   const createdMembership = await tx.loyaltyMembership.create({
     data: {
-      programId: program.id,
+      programId: lockedProgram.id,
       customerId,
       tierId: defaultTierId,
     },
     include: { tier: true },
   });
-  return toMembershipDto(createdMembership);
+  return toMembershipDto(createdMembership, {
+    currentSeasonNumber: lockedProgram.currentSeasonNumber,
+    nextResetAt: lockedProgram.nextResetAt,
+    activeVersion,
+  });
 }
 
 export async function identifyCustomerInTx(
   tx: Prisma.TransactionClient,
   merchantId: number,
   input: IdentifyCustomerInput,
+  effectiveNow = new Date(),
 ): Promise<{ customer: EngineCustomerDto; created: boolean; membership: EngineMembershipDto | null }> {
+  // Lock LoyaltyProgram FOR SHARE first so REPEATABLE READ snapshot sees the latest activeVersionId.
+  const lockedProgram = await ensureProgramSeasonCurrentInTx(tx, merchantId, effectiveNow);
+
   const existing = await tx.customer.findUnique({
     where: {
       merchantId_externalCustomerId: {
@@ -196,7 +237,7 @@ export async function identifyCustomerInTx(
       },
       select: customerSelect,
     });
-    const membership = await ensureMembershipInTx(tx, merchantId, created.id);
+    const membership = await ensureMembershipInTx(tx, merchantId, created.id, effectiveNow, lockedProgram);
     return { customer: toCustomerDto(created), created: true, membership };
   }
 
@@ -209,7 +250,7 @@ export async function identifyCustomerInTx(
           data: updateData,
           select: customerSelect,
         });
-  const membership = await ensureMembershipInTx(tx, merchantId, customerRow.id);
+  const membership = await ensureMembershipInTx(tx, merchantId, customerRow.id, effectiveNow, lockedProgram);
   return { customer: toCustomerDto(customerRow), created: false, membership };
 }
 
@@ -295,8 +336,24 @@ export const engineCustomersRepository = {
         customer: { merchantId },
         program: { merchantId },
       },
-      include: { tier: true },
+      include: {
+        tier: true,
+        program: {
+          include: {
+            activeVersion: {
+              include: {
+                tiers: { orderBy: { sortOrder: "asc" } },
+              },
+            },
+          },
+        },
+      },
     });
-    return row ? toMembershipDto(row) : null;
+    if (!row || !row.program.activeVersion) return null;
+    return toMembershipDto(row, {
+      currentSeasonNumber: row.program.currentSeasonNumber,
+      nextResetAt: row.program.nextResetAt,
+      activeVersion: row.program.activeVersion,
+    });
   },
 };

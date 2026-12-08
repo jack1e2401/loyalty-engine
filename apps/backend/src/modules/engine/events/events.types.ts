@@ -1,5 +1,6 @@
 import type { LoyaltyEventStatus, LoyaltyEventType } from "../../../generated/prisma/client.js";
 import type { FixedDecimal } from "../../../lib/decimal.js";
+import type { QualificationEffectDto } from "../../loyalty/tiers/tiers.types.js";
 
 export interface OrderPaidEventInput {
   eventId: string;
@@ -59,6 +60,7 @@ export interface OrderPaidProcessedResult {
   earnedPoints: string;
   expiresAt: string | null;
   ledgerId: string;
+  qualification?: QualificationEffectDto;
 }
 
 export interface OrderPaidNoOpResult {
@@ -66,12 +68,14 @@ export interface OrderPaidNoOpResult {
   expiresAt: null;
   ledgerId: null;
   reason: "ZERO_POINTS";
+  qualification?: QualificationEffectDto;
 }
 
 export interface OrderRefundedProcessedResult {
   reversedPoints: string;
   ledgerId: string;
   originalLedgerId: string;
+  qualification?: QualificationEffectDto;
 }
 
 export interface OrderRefundedNoOpResult {
@@ -79,6 +83,7 @@ export interface OrderRefundedNoOpResult {
   ledgerId: null;
   originalLedgerId: null;
   reason: "ORIGINAL_PAID_NO_OP";
+  qualification?: QualificationEffectDto;
 }
 
 export type EventResultPayload =

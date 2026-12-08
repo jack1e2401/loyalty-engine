@@ -2,6 +2,10 @@ import { FixedDecimal } from "../../../lib/decimal.js";
 import { HttpError } from "../../../lib/http-error.js";
 import { prisma } from "../../../lib/prisma.js";
 import { Prisma } from "../../../generated/prisma/client.js";
+import { delayWithJitter, isRetryableDbConcurrencyError } from "../points/points.tx.js";
+import { lockProgramForUpdateByMerchantId } from "../tiers/tiers.locks.js";
+import { addUtcCalendarMonthsClamped } from "../tiers/tiers.math.js";
+import { recalculateMembershipsOnPolicyApplyInTx } from "../tiers/tiers.service.js";
 import type {
   ActivationMode,
   EarnRuleCondition,
@@ -31,6 +35,9 @@ export interface ProgramViewDto {
   };
   pendingConfig: LoyaltyProgramConfig | null;
   activationMode: ActivationMode;
+  currentSeasonNumber: number | null;
+  seasonStartedAt: string | null;
+  nextResetAt: string | null;
   tierMemberCounts: Record<string, number>;
 }
 
@@ -96,14 +103,19 @@ export function versionToConfig(version: LoadedVersion): LoyaltyProgramConfig {
 }
 
 function toProgramViewDto(
-  programId: number,
+  program: {
+    id: number;
+    currentSeasonNumber: number | null;
+    seasonStartedAt: Date | null;
+    nextResetAt: Date | null;
+  },
   activeVersion: LoadedVersion,
   pendingConfig: Prisma.JsonValue | null,
   tierMemberCounts: Record<string, number>,
 ): ProgramViewDto {
   const activeConfig = versionToConfig(activeVersion);
   return {
-    programId,
+    programId: program.id,
     activePolicy: {
       version: activeVersion.version,
       activatedAt: activeVersion.activatedAt.toISOString(),
@@ -111,6 +123,9 @@ function toProgramViewDto(
     },
     pendingConfig: (pendingConfig as LoyaltyProgramConfig | null) ?? null,
     activationMode: activeConfig.season.enabled ? "SEASONAL_RESET" : "APPLY_NOW",
+    currentSeasonNumber: program.currentSeasonNumber,
+    seasonStartedAt: program.seasonStartedAt ? program.seasonStartedAt.toISOString() : null,
+    nextResetAt: program.nextResetAt ? program.nextResetAt.toISOString() : null,
     tierMemberCounts,
   };
 }
@@ -209,13 +224,48 @@ async function getInUseTierCodesInTx(
 export async function findActiveProgramPolicyInTx(
   tx: Prisma.TransactionClient,
   merchantId: number,
+  lockedProgram?: {
+    id: number;
+    activeVersionId: number | null;
+    currentSeasonNumber: number | null;
+    seasonStartedAt: Date | null;
+    nextResetAt: Date | null;
+  },
 ): Promise<{
   programId: number;
   version: number;
   expirationMode: ExpirationMode;
   expiryDays: number | null;
+  currentSeasonNumber: number | null;
+  seasonStartedAt: Date | null;
+  nextResetAt: Date | null;
+  tiers: Array<{ id: number; code: string; threshold: string }>;
   config: LoyaltyProgramConfig;
 } | null> {
+  if (lockedProgram) {
+    if (lockedProgram.activeVersionId === null) return null;
+    const activeVersion = await tx.loyaltyPolicyVersion.findUnique({
+      where: { id: lockedProgram.activeVersionId },
+      include: versionInclude,
+    });
+    if (!activeVersion) return null;
+    return {
+      programId: lockedProgram.id,
+      version: activeVersion.version,
+      expirationMode: activeVersion.expirationMode as ExpirationMode,
+      expiryDays: activeVersion.expiryDays,
+      currentSeasonNumber: lockedProgram.currentSeasonNumber,
+      seasonStartedAt: lockedProgram.seasonStartedAt,
+      nextResetAt: lockedProgram.nextResetAt,
+      tiers: activeVersion.tiers.map((t) => ({
+        id: t.id,
+        code: t.code,
+        threshold: formatDecimal(t.threshold),
+      })),
+      config: versionToConfig(activeVersion),
+    };
+  }
+
   const program = await tx.loyaltyProgram.findUnique({
     where: { merchantId },
     include: {
@@ -228,8 +278,32 @@ export async function findActiveProgramPolicyInTx(
     version: program.activeVersion.version,
     expirationMode: program.activeVersion.expirationMode as ExpirationMode,
     expiryDays: program.activeVersion.expiryDays,
+    currentSeasonNumber: program.currentSeasonNumber,
+    seasonStartedAt: program.seasonStartedAt,
+    nextResetAt: program.nextResetAt,
+    tiers: program.activeVersion.tiers.map((t) => ({
+      id: t.id,
+      code: t.code,
+      threshold: formatDecimal(t.threshold),
+    })),
     config: versionToConfig(program.activeVersion),
   };
+}
+
+async function runProgramTxWithRetry<T>(fn: () => Promise<T>): Promise<T> {
+  const maxAttempts = 5;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (isRetryableDbConcurrencyError(error) && attempt < maxAttempts) {
+        await delayWithJitter(attempt);
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw new HttpError(503, "RETRYABLE_PROCESSING_ERROR", true);
 }
 
 export const loyaltyProgramRepository = {
@@ -242,7 +316,7 @@ export const loyaltyProgramRepository = {
     });
     if (!program || !program.activeVersion) return null;
     const counts = await computeTierMemberCounts(prisma, program.id, program.activeVersion);
-    return toProgramViewDto(program.id, program.activeVersion, program.pendingConfig, counts);
+    return toProgramViewDto(program, program.activeVersion, program.pendingConfig, counts);
   },
 
   async upsertProgram(
@@ -269,25 +343,40 @@ export const loyaltyProgramRepository = {
 
   async createWithV1(merchantId: number, config: LoyaltyProgramConfig): Promise<ProgramViewDto> {
     return prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const seasonFields = config.season.enabled
+        ? {
+            currentSeasonNumber: 1,
+            seasonStartedAt: now,
+            nextResetAt: addUtcCalendarMonthsClamped(now, config.season.durationMonths!),
+          }
+        : {
+            currentSeasonNumber: null,
+            seasonStartedAt: null,
+            nextResetAt: null,
+          };
+
       const program = await tx.loyaltyProgram.create({
         data: {
           merchantId,
           activeVersionId: null,
           pendingConfig: Prisma.JsonNull,
+          ...seasonFields,
         },
       });
       const v1 = await createVersionInTx(tx, program.id, 1, config);
-      await tx.loyaltyProgram.update({
+      const updated = await tx.loyaltyProgram.update({
         where: { id: program.id },
         data: { activeVersionId: v1.id },
       });
       const counts = await computeTierMemberCounts(tx, program.id, v1);
-      return toProgramViewDto(program.id, v1, null, counts);
+      return toProgramViewDto(updated, v1, null, counts);
     });
   },
 
   async savePending(merchantId: number, config: LoyaltyProgramConfig): Promise<ProgramViewDto> {
-    return prisma.$transaction(async (tx) => {
+    return runProgramTxWithRetry(() => prisma.$transaction(async (tx) => {
+      await lockProgramForUpdateByMerchantId(tx, merchantId);
       const program = await tx.loyaltyProgram.findUnique({
         where: { merchantId },
         include: {
@@ -316,13 +405,23 @@ export const loyaltyProgramRepository = {
         }
       }
 
+      if (program.activeVersion.seasonEnabled) {
+        const activeMapping =
+          (program.activeVersion.seasonResetMapping as Record<string, string> | null) ?? {};
+        for (const targetCode of Object.values(activeMapping)) {
+          if (!nextCodes.has(targetCode)) {
+            throw new HttpError(409, "INVALID_SEASON_RESET_MAPPING");
+          }
+        }
+      }
+
       const updated = await tx.loyaltyProgram.update({
         where: { id: program.id },
         data: { pendingConfig: config as unknown as Prisma.InputJsonValue },
       });
       const counts = await computeTierMemberCounts(tx, program.id, program.activeVersion);
-      return toProgramViewDto(updated.id, program.activeVersion, updated.pendingConfig, counts);
-    });
+      return toProgramViewDto(updated, program.activeVersion, updated.pendingConfig, counts);
+    }));
   },
 
   async clearPending(merchantId: number): Promise<ProgramViewDto> {
@@ -339,11 +438,12 @@ export const loyaltyProgramRepository = {
       include: { activeVersion: { include: versionInclude } },
     });
     const counts = await computeTierMemberCounts(prisma, updated.id, updated.activeVersion!);
-    return toProgramViewDto(updated.id, updated.activeVersion!, updated.pendingConfig, counts);
+    return toProgramViewDto(updated, updated.activeVersion!, updated.pendingConfig, counts);
   },
 
   async applyPending(merchantId: number): Promise<ProgramViewDto> {
-    return prisma.$transaction(async (tx) => {
+    return runProgramTxWithRetry(() => prisma.$transaction(async (tx) => {
+      await lockProgramForUpdateByMerchantId(tx, merchantId);
       const program = await tx.loyaltyProgram.findUnique({
         where: { merchantId },
         include: {
@@ -374,12 +474,12 @@ export const loyaltyProgramRepository = {
 
       const activeConfig = versionToConfig(program.activeVersion);
       if (areProgramConfigsEqual(activeConfig, pendingConfig)) {
-        await tx.loyaltyProgram.update({
+        const updated = await tx.loyaltyProgram.update({
           where: { id: program.id },
           data: { pendingConfig: Prisma.JsonNull },
         });
         const counts = await computeTierMemberCounts(tx, program.id, program.activeVersion);
-        return toProgramViewDto(program.id, program.activeVersion, null, counts);
+        return toProgramViewDto(updated, program.activeVersion, null, counts);
       }
 
       const inUseCodes = await getInUseTierCodesInTx(tx, program.id, program.activeVersion);
@@ -398,29 +498,41 @@ export const loyaltyProgramRepository = {
       const nextVersionNumber = (latest?.version ?? program.activeVersion.version) + 1;
       const newVersion = await createVersionInTx(tx, program.id, nextVersionNumber, pendingConfig);
 
-      // Remap existing memberships from old version-specific tierId to new tierId by stable code.
-      const newTierByCode = new Map(newVersion.tiers.map((t) => [t.code, t.id]));
-      for (const oldTier of program.activeVersion.tiers) {
-        const newTierId = newTierByCode.get(oldTier.code);
-        if (newTierId !== undefined) {
-          await tx.loyaltyMembership.updateMany({
-            where: { programId: program.id, tierId: oldTier.id },
-            data: { tierId: newTierId },
-          });
-        }
-      }
+      const effectiveNow = new Date();
+      await recalculateMembershipsOnPolicyApplyInTx(tx, {
+        programId: program.id,
+        oldVersion: program.activeVersion,
+        newVersion,
+        effectiveNow,
+      });
 
-      await tx.loyaltyProgram.update({
+      const seasonTransitionData =
+        !program.activeVersion.seasonEnabled && newVersion.seasonEnabled
+          ? {
+              currentSeasonNumber: 1,
+              seasonStartedAt: effectiveNow,
+              nextResetAt: addUtcCalendarMonthsClamped(effectiveNow, newVersion.seasonDurationMonths!),
+            }
+          : program.activeVersion.seasonEnabled && !newVersion.seasonEnabled
+            ? {
+                currentSeasonNumber: null,
+                seasonStartedAt: null,
+                nextResetAt: null,
+              }
+            : {};
+
+      const updated = await tx.loyaltyProgram.update({
         where: { id: program.id },
         data: {
           activeVersionId: newVersion.id,
           pendingConfig: Prisma.JsonNull,
+          ...seasonTransitionData,
         },
       });
 
       const counts = await computeTierMemberCounts(tx, program.id, newVersion);
-      return toProgramViewDto(program.id, newVersion, null, counts);
-    });
+      return toProgramViewDto(updated, newVersion, null, counts);
+    }));
   },
 
   async listVersions(merchantId: number): Promise<PolicyVersionSummaryDto[]> {

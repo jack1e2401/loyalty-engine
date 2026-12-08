@@ -201,6 +201,50 @@ describe("Phase 3-4 Operational Polish — Event Read, Merchant Ledger/Summary, 
     );
     assert.equal(staffReverseForbidden.status, 403);
 
+    // Phase 5 Guardrail: generic Control Plane reverse must reject EVENT_ENGINE ledgers with 409 DOMAIN_OWNED_LEDGER.
+    const ownerReverseDomainOwned = await apiRequest<{ error: string }>(
+      ctx.baseUrl,
+      `/api/merchant/loyalty/customers/${customer1Id}/points/reverse`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${ownerTokenA}`,
+          "idempotency-key": "portal:rev_domain_owned:reverse",
+        },
+        body: {
+          originalLedgerId: Number(paid1.body!.result.ledgerId),
+          source: "PORTAL_ADMIN",
+          referenceId: "CSKH_1",
+          reason: "Mistaken earn",
+        },
+      },
+    );
+    assert.equal(ownerReverseDomainOwned.status, 409);
+    assert.equal(ownerReverseDomainOwned.body?.error, "DOMAIN_OWNED_LEDGER");
+
+    // Standalone (non-domain-owned) earn can still be reversed via Control Plane /points/reverse.
+    const standaloneEarnKey = await createApiKey(ctx, ownerTokenA, "Standalone Points Key", [
+      API_KEY_SCOPE.POINTS_EARN,
+    ]);
+    const standaloneEarn = await apiRequest<{ ledgerId: number }>(
+      ctx.baseUrl,
+      `/api/engine/v1/customers/${customer1Id}/points/earn`,
+      {
+        method: "POST",
+        headers: {
+          "x-api-key": standaloneEarnKey.plainKey,
+          "idempotency-key": "pos:standalone_1:earn",
+        },
+        body: {
+          amount: "10",
+          expiresAt: null,
+          source: "POS_MANUAL",
+          referenceId: "POS_MAN_1",
+        },
+      },
+    );
+    assert.equal(standaloneEarn.status, 201);
+
     const ownerReverseOk = await apiRequest<{ type: string; amount: string; reversalOfId: number }>(
       ctx.baseUrl,
       `/api/merchant/loyalty/customers/${customer1Id}/points/reverse`,
@@ -211,7 +255,7 @@ describe("Phase 3-4 Operational Polish — Event Read, Merchant Ledger/Summary, 
           "idempotency-key": "portal:rev_1:reverse",
         },
         body: {
-          originalLedgerId: Number(paid1.body!.result.ledgerId),
+          originalLedgerId: standaloneEarn.body!.ledgerId,
           source: "PORTAL_ADMIN",
           referenceId: "CSKH_1",
           reason: "Mistaken earn",
@@ -221,9 +265,9 @@ describe("Phase 3-4 Operational Polish — Event Read, Merchant Ledger/Summary, 
     assert.equal(ownerReverseOk.status, 201);
     assert.equal(ownerReverseOk.body?.type, "REVERSE");
     assert.equal(ownerReverseOk.body?.amount, "-10");
-    assert.equal(ownerReverseOk.body?.reversalOfId, Number(paid1.body!.result.ledgerId));
+    assert.equal(ownerReverseOk.body?.reversalOfId, standaloneEarn.body!.ledgerId);
 
-    // Summary now reflects 20 rawBalance and -10 totalReversed
+    // Summary now reflects 30 rawBalance (30 from events + 10 standalone - 10 reversed) and -10 totalReversed
     const summaryAfter = await apiRequest<{
       totalRawBalance: string;
       period: { totalReversed: string };
@@ -231,7 +275,7 @@ describe("Phase 3-4 Operational Polish — Event Read, Merchant Ledger/Summary, 
       headers: { authorization: `Bearer ${ownerTokenA}` },
     });
     assert.equal(summaryAfter.status, 200);
-    assert.equal(summaryAfter.body?.totalRawBalance, "20");
+    assert.equal(summaryAfter.body?.totalRawBalance, "30");
     assert.equal(summaryAfter.body?.period.totalReversed, "-10");
   });
 });

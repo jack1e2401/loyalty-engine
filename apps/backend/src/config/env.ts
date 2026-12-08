@@ -16,6 +16,11 @@ if (!Number.isInteger(pointExpiryBatchSize) || pointExpiryBatchSize < 1 || point
   throw new Error("POINT_EXPIRY_BATCH_SIZE must be an integer between 1 and 1000");
 }
 
+const seasonResetIntervalMs = Number(process.env.SEASON_RESET_INTERVAL_MS ?? 300_000);
+if (!Number.isInteger(seasonResetIntervalMs) || seasonResetIntervalMs < 1_000) {
+  throw new Error("SEASON_RESET_INTERVAL_MS must be an integer >= 1000");
+}
+
 const eventSupportedCurrenciesRaw = process.env.EVENT_SUPPORTED_CURRENCIES ?? "VND";
 const eventSupportedCurrencies = Array.from(
   new Set(
@@ -36,6 +41,8 @@ export const env = {
   pointExpirySchedulerEnabled: process.env.POINT_EXPIRY_SCHEDULER_ENABLED !== "false",
   pointExpiryIntervalMs,
   pointExpiryBatchSize,
+  seasonResetSchedulerEnabled: process.env.SEASON_RESET_SCHEDULER_ENABLED !== "false",
+  seasonResetIntervalMs,
   eventSupportedCurrencies: eventSupportedCurrencies.length > 0 ? eventSupportedCurrencies : ["VND"],
 };
 

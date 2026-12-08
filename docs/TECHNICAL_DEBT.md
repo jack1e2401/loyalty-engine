@@ -19,3 +19,27 @@
 - Invariants Phase 3 và regression test.
 
 Không đánh đồng deferred với được phép phá dữ liệu. Những phần trên vẫn là acceptance bắt buộc của MVP. Không claim production-ready với các limitation chưa xử lý. Không mở Phase 5–7 trong đợt này.
+
+---
+
+# Technical debt — Phase 5 (Tier Engine MVP)
+
+| ID | Deferred item | Trigger for revisit |
+|---|---|---|
+| TIER-TD-01 | Dedicated Qualification Ledger / full replay | Need independent audit, reconciliation, or multiple sources outside order events |
+| TIER-TD-02 | Separate Season history / detailed season analytics | Merchant needs season-by-season reporting beyond `LoyaltyTierHistory` |
+| TIER-TD-03 | Large tenant reset batching and narrower locking | Measured contention, transaction timeout, or large membership cardinality |
+| TIER-TD-04 | Additional qualification sources (`MISSION`, `MINIGAME`, `REFERRAL`, `MANUAL_ADJUSTMENT`, classified raw earn) | Implement respective domains and source-aware idempotent effects |
+| TIER-TD-05 | Multiple currencies / FX / program currency configuration | Real deployment requires non-VND `SPEND` or currency changes |
+| TIER-TD-06 | Grace period, tier retention, conditional downgrade, combined modes, percentage reset | Explicit business request beyond agreed five decisions |
+| TIER-TD-07 | Historical data backfill / prior-season correction | Existing program data requires migration beyond approved cutover |
+| TIER-TD-08 | Member Portal / Dashboard visualizations, leaderboard, season rewards | Later phases (Phase 8+) |
+
+## Known limitations of Phase 5 MVP
+
+- Processing-time season allocation: offline `ORDER_PAID` delivered after reset counts in current season. No event-time replay or historical corrections.
+- Refund after reset does not remove soft-reset carry-over benefits; wallet reversal still applies.
+- Only Event Engine orders (`ORDER_PAID` / `ORDER_REFUNDED`) affect qualification; unimplemented source enum values have no effect. Raw Point API stays independent (and `RESERVED_DOMAIN_SOURCES` blocks generic `/points/reverse` bypass of `EVENT_ENGINE` ledgers with `409 DOMAIN_OWNED_LEDGER`).
+- `LoyaltyTierHistory` is a transition audit (plus every `SEASON_RESET`), not a ledger of every qualification change; `LoyaltyEvent.result.qualification` stores per-order contribution.
+- Season reset runs in one transaction per due program; batching/queueing is deferred.
+
