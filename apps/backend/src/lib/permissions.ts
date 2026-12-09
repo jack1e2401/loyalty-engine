@@ -15,6 +15,8 @@ export const PERMISSION = {
   LOYALTY_REWARDS_WRITE: "loyalty.rewards.write",
   LOYALTY_VOUCHERS_READ: "loyalty.vouchers.read",
   LOYALTY_VOUCHERS_CANCEL: "loyalty.vouchers.cancel",
+  LOYALTY_MISSIONS_READ: "loyalty.missions.read",
+  LOYALTY_MISSIONS_WRITE: "loyalty.missions.write",
 } as const;
 
 export type Permission = (typeof PERMISSION)[keyof typeof PERMISSION];
@@ -30,6 +32,7 @@ const MERCHANT_MEMBER_PERMISSIONS: readonly Permission[] = [
   PERMISSION.LOYALTY_EVENTS_READ,
   PERMISSION.LOYALTY_REWARDS_READ,
   PERMISSION.LOYALTY_VOUCHERS_READ,
+  PERMISSION.LOYALTY_MISSIONS_READ,
 ];
 
 const OWNER_ONLY_PERMISSIONS: readonly Permission[] = [
@@ -37,6 +40,7 @@ const OWNER_ONLY_PERMISSIONS: readonly Permission[] = [
   PERMISSION.LOYALTY_POINTS_REVERSE,
   PERMISSION.LOYALTY_REWARDS_WRITE,
   PERMISSION.LOYALTY_VOUCHERS_CANCEL,
+  PERMISSION.LOYALTY_MISSIONS_WRITE,
 ];
 
 export function getUserPermissions(user: Pick<AuthenticatedUser, "merchantId" | "merchantIsActive" | "isOwner">): Set<Permission> {

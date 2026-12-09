@@ -55,3 +55,16 @@ Không đánh đồng deferred với được phép phá dữ liệu. Những ph
 | RWD-TD-03 | Checkout reservation / hold before `POST /vouchers/redeem` | When POS/commerce requires soft-hold during multi-step checkout |
 | RWD-TD-04 | Voucher expiry sweep job (`ISSUED` -> `EXPIRED` status projection) | When reporting/analytics needs materialized `EXPIRED` rows without relying on `expiresAt` checks |
 | RWD-TD-05 | Reward edit audit log table | When compliance requires full historical diff of merchant reward edits |
+
+
+---
+
+# Technical debt — Phase 7 (Mission Engine MVP)
+
+| ID | Deferred item | Trigger for revisit |
+|---|---|---|
+| MSN-TD-01 | Merchant-configured timezone for daily `CHECKIN` boundary | Currently uses UTC date (`YYYY-MM-DD` of processing time); revisit when merchants in non-UTC timezones require local-midnight check-in resets |
+| MSN-TD-02 | Background fanout for `WAITING_BUDGET` grants after `budgetTotal` increase | Currently retries on the customer's next qualifying event while mission is `ACTIVE` and within `[startsAt, endsAt)`; revisit if merchants expect automatic retroactive payout upon budget top-up |
+| MSN-TD-03 | Member-authenticated mission endpoints (`/api/member/...`) | Phase 8 (Member Portal & Member JWT authentication) |
+| MSN-TD-04 | Custom event & check-in reversal semantics | Unsupported in MVP (only `ORDER_PAID` -> `ORDER_REFUNDED` reverses mission progress/grants); revisit if upstream systems require compensating events for non-order actions |
+| MSN-TD-05 | Tier qualification inclusion for `MISSION_ENGINE` grants | Excluded by default (`M12`); revisit if a merchant policy explicitly opts mission rewards into tier qualification |

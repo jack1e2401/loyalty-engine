@@ -1,0 +1,158 @@
+{
+  "info": {
+    "name": "Loyalty Engine — Phase 7 Mission Engine",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Control Plane (JWT) and Trusted Engine API (API Key) endpoints for Mission Engine."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001" },
+    { "key": "jwtToken", "value": "" },
+    { "key": "apiKey", "value": "" },
+    { "key": "missionId", "value": "1" },
+    { "key": "customerId", "value": "1" },
+    { "key": "externalCustomerId", "value": "cust-001" }
+  ],
+  "item": [
+    {
+      "name": "Control Plane — Missions CRUD & Lifecycle",
+      "item": [
+        {
+          "name": "Create Mission (ORDER_COUNT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/merchant/loyalty/missions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Complete 3 Orders\",\n  \"description\": \"Place 3 paid orders in December\",\n  \"type\": \"ORDER_COUNT\",\n  \"target\": 3,\n  \"rewardPoints\": \"150\",\n  \"budgetTotal\": \"15000\",\n  \"startsAt\": \"2026-12-01T00:00:00Z\",\n  \"endsAt\": \"2026-12-31T23:59:59Z\",\n  \"terms\": \"Full refunds reverse mission progress.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create Mission (CUSTOM_EVENT_COUNT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/merchant/loyalty/missions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Complete Profile\",\n  \"type\": \"CUSTOM_EVENT_COUNT\",\n  \"customEventName\": \"profile.completed\",\n  \"target\": 1,\n  \"rewardPoints\": \"50\",\n  \"budgetTotal\": \"5000\",\n  \"startsAt\": \"2026-12-01T00:00:00Z\",\n  \"endsAt\": \"2026-12-31T23:59:59Z\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List Missions",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/loyalty/missions?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get Missions Summary",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/loyalty/missions/summary"
+          }
+        },
+        {
+          "name": "Get Mission Detail",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/loyalty/missions/{{missionId}}"
+          }
+        },
+        {
+          "name": "Update Mission (Increase Budget)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/merchant/loyalty/missions/{{missionId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"budgetTotal\": \"20000\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Activate Mission",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/loyalty/missions/{{missionId}}/activate"
+          }
+        },
+        {
+          "name": "Pause Mission",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/loyalty/missions/{{missionId}}/pause"
+          }
+        },
+        {
+          "name": "List Mission Progress",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/loyalty/missions/{{missionId}}/progress?page=1&limit=20"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Trusted Engine API — Events & Customer Missions",
+      "item": [
+        {
+          "name": "Get Customer Missions",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "x-api-key", "value": "{{apiKey}}" }],
+            "url": "{{baseUrl}}/api/engine/v1/customers/{{customerId}}/missions?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Ingest CHECKIN Event",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "x-api-key", "value": "{{apiKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/engine/v1/events",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"evt-checkin-001\",\n  \"type\": \"CHECKIN\",\n  \"externalCustomerId\": \"{{externalCustomerId}}\",\n  \"occurredAt\": \"2026-12-09T10:00:00Z\",\n  \"data\": {}\n}"
+            }
+          }
+        },
+        {
+          "name": "Ingest CUSTOM_EVENT Event",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "x-api-key", "value": "{{apiKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/engine/v1/events",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"evt-custom-001\",\n  \"type\": \"CUSTOM_EVENT\",\n  \"externalCustomerId\": \"{{externalCustomerId}}\",\n  \"occurredAt\": \"2026-12-09T10:05:00Z\",\n  \"data\": {\n    \"eventName\": \"profile.completed\",\n    \"actionId\": \"act-001\"\n  }\n}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

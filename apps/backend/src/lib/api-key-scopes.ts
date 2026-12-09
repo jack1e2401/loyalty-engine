@@ -15,6 +15,7 @@ export const API_KEY_SCOPE = {
   REWARDS_READ: "rewards:read",
   EVENTS_READ: "events:read",
   EVENTS_WRITE: "events:write",
+  MISSIONS_READ: "missions:read",
 } as const;
 
 export type ApiKeyScope = (typeof API_KEY_SCOPE)[keyof typeof API_KEY_SCOPE];

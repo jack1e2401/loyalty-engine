@@ -2,6 +2,7 @@ import type { LoyaltyEventStatus, LoyaltyEventType } from "../../../generated/pr
 import { env } from "../../../config/env.js";
 import { HttpError } from "../../../lib/http-error.js";
 import { hasControlCharacters, readObject } from "../../../lib/request-params.js";
+import { validateCustomEventName } from "../../loyalty/missions/missions.validation.js";
 import { parseStrictPositivePointDecimal } from "../../loyalty/points/points.decimal.js";
 import type { LoyaltyEventQueryFilter, ProcessEventInput } from "./events.types.js";
 
@@ -24,6 +25,8 @@ const ALLOWED_ORDER_REFUNDED_DATA_FIELDS = new Set([
   "refundAmount",
   "currency",
 ]);
+const ALLOWED_CHECKIN_DATA_FIELDS = new Set<string>();
+const ALLOWED_CUSTOM_EVENT_DATA_FIELDS = new Set(["eventName", "actionId"]);
 
 function rejectUnknownFields(obj: Record<string, unknown>, allowed: ReadonlySet<string>): void {
   for (const key of Object.keys(obj)) {
@@ -144,7 +147,10 @@ export function validateEventInput(
   const externalCustomerId = readOpaqueId(obj.externalCustomerId);
   const occurredAt = readOccurredAt(obj.occurredAt, now);
 
-  const data = readObject(obj.data);
+  const data =
+    obj.type === "CHECKIN" && obj.data === undefined
+      ? {}
+      : readObject(obj.data);
   if (!data) {
     throw new HttpError(400, "INVALID_EVENT", false);
   }
@@ -189,10 +195,40 @@ export function validateEventInput(
     };
   }
 
+  if (obj.type === "CHECKIN") {
+    rejectUnknownFields(data, ALLOWED_CHECKIN_DATA_FIELDS);
+    return {
+      eventId,
+      type: "CHECKIN",
+      externalCustomerId,
+      occurredAt,
+      data: {},
+    };
+  }
+
+  if (obj.type === "CUSTOM_EVENT") {
+    rejectUnknownFields(data, ALLOWED_CUSTOM_EVENT_DATA_FIELDS);
+    return {
+      eventId,
+      type: "CUSTOM_EVENT",
+      externalCustomerId,
+      occurredAt,
+      data: {
+        eventName: validateCustomEventName(data.eventName, "INVALID_EVENT"),
+        actionId: readOpaqueId(data.actionId),
+      },
+    };
+  }
+
   throw new HttpError(400, "INVALID_EVENT", false);
 }
 
-const VALID_EVENT_TYPES = new Set<string>(["ORDER_PAID", "ORDER_REFUNDED"]);
+const VALID_EVENT_TYPES = new Set<string>([
+  "ORDER_PAID",
+  "ORDER_REFUNDED",
+  "CHECKIN",
+  "CUSTOM_EVENT",
+]);
 const VALID_EVENT_STATUSES = new Set<string>(["PROCESSED", "NO_OP"]);
 
 export function readEventIdParam(raw: unknown, controlPlane = false): string {

@@ -69,6 +69,8 @@ model Merchant {
   rewardRedemptions  RewardRedemption[]
   vouchers           Voucher[]
   voucherProviderOps VoucherProviderOperation[]
+  missions           Mission[]
+  missionProgresses  MissionProgress[]
 }
 
 model MerchantApiKey {
@@ -107,6 +109,7 @@ model Customer {
   loyaltyEvents      LoyaltyEvent[]
   rewardRedemptions  RewardRedemption[]
   vouchers           Voucher[]
+  missionProgresses  MissionProgress[]
 
   @@unique([merchantId, id])
   @@unique([merchantId, externalCustomerId])
@@ -306,6 +309,7 @@ model PointLedger {
   redemptionBurn           RewardRedemption? @relation("RedemptionBurnLedger")
   redemptionReverse        RewardRedemption? @relation("RedemptionReverseLedger")
   voucherCancelReverse     Voucher?          @relation("VoucherCancelReverseLedger")
+  missionActiveGrant       MissionProgress?  @relation("MissionActiveGrantLedger")
 
   @@unique([merchantId, idempotencyKey])
   @@unique([walletId, id])
@@ -332,6 +336,8 @@ model PointLot {
 enum LoyaltyEventType {
   ORDER_PAID
   ORDER_REFUNDED
+  CHECKIN
+  CUSTOM_EVENT
 }
 
 enum LoyaltyEventStatus {
@@ -345,7 +351,8 @@ model LoyaltyEvent {
   customerId  Int
   eventId     String             @db.VarChar(128)
   type        LoyaltyEventType
-  orderId     String             @db.VarChar(128)
+  orderId     String?            @db.VarChar(128)
+  businessKey String             @db.VarChar(191)
   payloadHash String             @db.Char(64)
   payload     Json
   status      LoyaltyEventStatus
@@ -359,7 +366,8 @@ model LoyaltyEvent {
   tierHistories LoyaltyTierHistory[]
 
   @@unique([merchantId, eventId])
-  @@unique([merchantId, type, orderId])
+  @@unique([merchantId, type, businessKey])
+  @@index([merchantId, orderId])
   @@index([merchantId, customerId])
 }
 
@@ -533,4 +541,69 @@ model VoucherProviderOperation {
   @@unique([merchantId, voucherId, operationType, idempotencyKey])
   @@index([voucherId, state])
   @@index([state, leaseUntil, updatedAt])
+}
+
+enum MissionStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+}
+
+enum MissionType {
+  ORDER_COUNT
+  SPEND_TOTAL
+  CHECKIN
+  CUSTOM_EVENT_COUNT
+}
+
+enum MissionProgressStatus {
+  IN_PROGRESS
+  COMPLETED
+  WAITING_BUDGET
+}
+
+model Mission {
+  id              Int               @id @default(autoincrement())
+  merchantId      Int
+  status          MissionStatus     @default(DRAFT)
+  name            String            @db.VarChar(191)
+  description     String?           @db.Text
+  type            MissionType
+  customEventName String?           @db.VarChar(64)
+  target          Decimal           @db.Decimal(38, 12)
+  rewardPoints    Decimal           @db.Decimal(38, 12)
+  budgetTotal     Decimal           @db.Decimal(38, 12)
+  budgetUsed      Decimal           @default(0) @db.Decimal(38, 12)
+  startsAt        DateTime
+  endsAt          DateTime
+  terms           String?           @db.Text
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  merchant        Merchant          @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  progresses      MissionProgress[]
+
+  @@unique([merchantId, id])
+  @@index([merchantId, status, startsAt, endsAt])
+  @@index([merchantId, type, status])
+}
+
+model MissionProgress {
+  id                  Int                   @id @default(autoincrement())
+  merchantId          Int
+  missionId           Int
+  customerId          Int
+  progressValue       Decimal               @default(0) @db.Decimal(38, 12)
+  status              MissionProgressStatus @default(IN_PROGRESS)
+  activeGrantLedgerId Int?                  @unique
+  completedAt         DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  merchant            Merchant              @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  mission             Mission               @relation(fields: [merchantId, missionId], references: [merchantId, id], onDelete: Restrict)
+  customer            Customer              @relation(fields: [merchantId, customerId], references: [merchantId, id], onDelete: Restrict)
+  activeGrantLedger   PointLedger?          @relation("MissionActiveGrantLedger", fields: [activeGrantLedgerId], references: [id], onDelete: Restrict)
+
+  @@unique([merchantId, missionId, customerId])
+  @@index([merchantId, customerId, status])
+  @@index([merchantId, missionId, status])
 }

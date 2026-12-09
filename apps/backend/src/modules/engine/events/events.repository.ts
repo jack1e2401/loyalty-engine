@@ -18,7 +18,8 @@ export interface StoredLoyaltyEvent {
   customerId: number;
   eventId: string;
   type: LoyaltyEventType;
-  orderId: string;
+  orderId: string | null;
+  businessKey: string;
   payloadHash: string;
   payload: CanonicalEventPayload;
   status: LoyaltyEventStatus;
@@ -62,6 +63,7 @@ export const engineEventsRepository = {
       eventId: row.eventId,
       type: row.type,
       orderId: row.orderId,
+      businessKey: row.businessKey,
       payloadHash: row.payloadHash,
       payload: row.payload as unknown as CanonicalEventPayload,
       status: row.status,
@@ -74,14 +76,14 @@ export const engineEventsRepository = {
     db: DbClient,
     merchantId: number,
     type: LoyaltyEventType,
-    orderId: string,
+    businessKey: string,
   ): Promise<StoredLoyaltyEvent | null> {
     const row = await db.loyaltyEvent.findUnique({
       where: {
-        merchantId_type_orderId: {
+        merchantId_type_businessKey: {
           merchantId,
           type,
-          orderId,
+          businessKey,
         },
       },
     });
@@ -93,6 +95,7 @@ export const engineEventsRepository = {
       eventId: row.eventId,
       type: row.type,
       orderId: row.orderId,
+      businessKey: row.businessKey,
       payloadHash: row.payloadHash,
       payload: row.payload as unknown as CanonicalEventPayload,
       status: row.status,
@@ -108,7 +111,8 @@ export const engineEventsRepository = {
       customerId: number;
       eventId: string;
       type: LoyaltyEventType;
-      orderId: string;
+      orderId: string | null;
+      businessKey: string;
       payloadHash: string;
       payload: CanonicalEventPayload;
       status: LoyaltyEventStatus;
@@ -126,6 +130,7 @@ export const engineEventsRepository = {
         eventId: data.eventId,
         type: data.type,
         orderId: data.orderId,
+        businessKey: data.businessKey,
         payloadHash: data.payloadHash,
         payload: data.payload as unknown as Prisma.InputJsonValue,
         status: data.status,
@@ -143,6 +148,7 @@ export const engineEventsRepository = {
       eventId: row.eventId,
       type: row.type,
       orderId: row.orderId,
+      businessKey: row.businessKey,
       payloadHash: row.payloadHash,
       payload: row.payload as unknown as CanonicalEventPayload,
       status: row.status,
@@ -192,6 +198,7 @@ export const engineEventsRepository = {
         eventId: row.eventId,
         type: row.type,
         orderId: row.orderId,
+        businessKey: row.businessKey,
         status: row.status,
         ledgerId: row.ledgerId,
         result: row.result as unknown as EventResultPayload,
@@ -225,6 +232,7 @@ export const engineEventsRepository = {
       eventId: row.eventId,
       type: row.type,
       orderId: row.orderId,
+      businessKey: row.businessKey,
       status: row.status,
       ledgerId: row.ledgerId,
       payload: row.payload as unknown as CanonicalEventPayload,

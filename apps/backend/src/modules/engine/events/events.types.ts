@@ -1,5 +1,9 @@
 import type { LoyaltyEventStatus, LoyaltyEventType } from "../../../generated/prisma/client.js";
 import type { FixedDecimal } from "../../../lib/decimal.js";
+import type {
+  MissionEventEffect,
+  MissionRefundEffect,
+} from "../../loyalty/missions/missions.types.js";
 import type { QualificationEffectDto } from "../../loyalty/tiers/tiers.types.js";
 
 export interface OrderPaidEventInput {
@@ -27,7 +31,30 @@ export interface OrderRefundedEventInput {
   };
 }
 
-export type ProcessEventInput = OrderPaidEventInput | OrderRefundedEventInput;
+export interface CheckinEventInput {
+  eventId: string;
+  type: "CHECKIN";
+  externalCustomerId: string;
+  occurredAt: Date;
+  data: Record<string, never>;
+}
+
+export interface CustomEventInput {
+  eventId: string;
+  type: "CUSTOM_EVENT";
+  externalCustomerId: string;
+  occurredAt: Date;
+  data: {
+    eventName: string;
+    actionId: string;
+  };
+}
+
+export type ProcessEventInput =
+  | OrderPaidEventInput
+  | OrderRefundedEventInput
+  | CheckinEventInput
+  | CustomEventInput;
 
 export interface CanonicalOrderPaidPayload {
   type: "ORDER_PAID";
@@ -54,13 +81,37 @@ export interface CanonicalOrderRefundedPayload {
   };
 }
 
-export type CanonicalEventPayload = CanonicalOrderPaidPayload | CanonicalOrderRefundedPayload;
+export interface CanonicalCheckinPayload {
+  type: "CHECKIN";
+  eventId: string;
+  externalCustomerId: string;
+  occurredAt: string;
+  data: Record<string, never>;
+}
+
+export interface CanonicalCustomEventPayload {
+  type: "CUSTOM_EVENT";
+  eventId: string;
+  externalCustomerId: string;
+  occurredAt: string;
+  data: {
+    eventName: string;
+    actionId: string;
+  };
+}
+
+export type CanonicalEventPayload =
+  | CanonicalOrderPaidPayload
+  | CanonicalOrderRefundedPayload
+  | CanonicalCheckinPayload
+  | CanonicalCustomEventPayload;
 
 export interface OrderPaidProcessedResult {
   earnedPoints: string;
   expiresAt: string | null;
   ledgerId: string;
   qualification?: QualificationEffectDto;
+  missionEffects?: MissionEventEffect[];
 }
 
 export interface OrderPaidNoOpResult {
@@ -69,6 +120,7 @@ export interface OrderPaidNoOpResult {
   ledgerId: null;
   reason: "ZERO_POINTS";
   qualification?: QualificationEffectDto;
+  missionEffects?: MissionEventEffect[];
 }
 
 export interface OrderRefundedProcessedResult {
@@ -76,6 +128,7 @@ export interface OrderRefundedProcessedResult {
   ledgerId: string;
   originalLedgerId: string;
   qualification?: QualificationEffectDto;
+  missionEffects?: MissionRefundEffect[];
 }
 
 export interface OrderRefundedNoOpResult {
@@ -84,13 +137,19 @@ export interface OrderRefundedNoOpResult {
   originalLedgerId: null;
   reason: "ORIGINAL_PAID_NO_OP";
   qualification?: QualificationEffectDto;
+  missionEffects?: MissionRefundEffect[];
+}
+
+export interface MissionOnlyEventResult {
+  missionEffects: MissionEventEffect[];
 }
 
 export type EventResultPayload =
   | OrderPaidProcessedResult
   | OrderPaidNoOpResult
   | OrderRefundedProcessedResult
-  | OrderRefundedNoOpResult;
+  | OrderRefundedNoOpResult
+  | MissionOnlyEventResult;
 
 export interface EventResponseDto {
   eventId: string;
@@ -120,7 +179,8 @@ export interface LoyaltyEventItemDto {
   externalCustomerId: string;
   eventId: string;
   type: LoyaltyEventType;
-  orderId: string;
+  orderId: string | null;
+  businessKey: string;
   status: LoyaltyEventStatus;
   ledgerId: number | null;
   result: EventResultPayload;

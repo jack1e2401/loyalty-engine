@@ -384,6 +384,7 @@ describe("Phase 5 Tier Engine — Qualification, Upgrade/Downgrade, Refund & Dom
         eventId: "legacy-paid-1",
         type: "ORDER_PAID",
         orderId: "ORD-LEG-1",
+        businessKey: "ORD-LEG-1",
         payloadHash: "a".repeat(64),
         payload: {
           type: "ORDER_PAID",

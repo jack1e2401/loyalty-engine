@@ -7,6 +7,7 @@ export type PointOperation = "EARN" | "BURN" | "REVERSE" | "ADJUST" | "EXPIRE";
 export const RESERVED_DOMAIN_SOURCES: ReadonlySet<string> = new Set([
   "EVENT_ENGINE",
   "REWARD_ENGINE",
+  "MISSION_ENGINE",
 ]);
 
 export interface PointActor {

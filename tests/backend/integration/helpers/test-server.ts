@@ -76,6 +76,46 @@ async function ensureTestSchema(): Promise<void> {
         );
       }
     }
+
+    const eventTable = await pool.query<Array<{ cnt: number | bigint }>>(
+      "SELECT COUNT(*) AS cnt FROM information_schema.tables WHERE table_schema = ? AND table_name = 'LoyaltyEvent'",
+      [conn.dbName],
+    );
+    if (Number(eventTable[0]?.cnt ?? 0) > 0) {
+      const bizCol = await pool.query<Array<{ cnt: number | bigint }>>(
+        "SELECT COUNT(*) AS cnt FROM information_schema.columns WHERE table_schema = ? AND table_name = 'LoyaltyEvent' AND column_name = 'businessKey'",
+        [conn.dbName],
+      );
+      if (Number(bizCol[0]?.cnt ?? 0) === 0) {
+        await pool.query(
+          `ALTER TABLE \`${conn.dbName}\`.\`LoyaltyEvent\` MODIFY COLUMN \`type\` ENUM('ORDER_PAID', 'ORDER_REFUNDED', 'CHECKIN', 'CUSTOM_EVENT') NOT NULL`,
+        );
+        await pool.query(
+          `ALTER TABLE \`${conn.dbName}\`.\`LoyaltyEvent\` ADD COLUMN \`businessKey\` VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL`,
+        );
+        await pool.query(
+          `UPDATE \`${conn.dbName}\`.\`LoyaltyEvent\` SET \`businessKey\` = \`orderId\` WHERE \`businessKey\` IS NULL`,
+        );
+        await pool.query(
+          `ALTER TABLE \`${conn.dbName}\`.\`LoyaltyEvent\` MODIFY COLUMN \`businessKey\` VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, MODIFY COLUMN \`orderId\` VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL`,
+        );
+        const oldIdx = await pool.query<Array<{ cnt: number | bigint }>>(
+          "SELECT COUNT(*) AS cnt FROM information_schema.statistics WHERE table_schema = ? AND table_name = 'LoyaltyEvent' AND index_name = 'LoyaltyEvent_merchantId_type_orderId_key'",
+          [conn.dbName],
+        );
+        if (Number(oldIdx[0]?.cnt ?? 0) > 0) {
+          await pool.query(
+            `DROP INDEX \`LoyaltyEvent_merchantId_type_orderId_key\` ON \`${conn.dbName}\`.\`LoyaltyEvent\``,
+          );
+        }
+        await pool.query(
+          `CREATE UNIQUE INDEX \`LoyaltyEvent_merchantId_type_businessKey_key\` ON \`${conn.dbName}\`.\`LoyaltyEvent\`(\`merchantId\`, \`type\`, \`businessKey\`)`,
+        );
+        await pool.query(
+          `CREATE INDEX \`LoyaltyEvent_merchantId_orderId_idx\` ON \`${conn.dbName}\`.\`LoyaltyEvent\`(\`merchantId\`, \`orderId\`)`,
+        );
+      }
+    }
   } finally {
     await pool.end();
   }
@@ -106,7 +146,7 @@ async function ensureTestSchema(): Promise<void> {
       "ALTER TABLE `PointLedger` MODIFY COLUMN `idempotencyKey` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL",
     );
     await alterPool.query(
-      "ALTER TABLE `LoyaltyEvent` MODIFY COLUMN `eventId` VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, MODIFY COLUMN `orderId` VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL",
+      "ALTER TABLE `LoyaltyEvent` MODIFY COLUMN `eventId` VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, MODIFY COLUMN `orderId` VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL, MODIFY COLUMN `businessKey` VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL",
     );
     await alterPool.query(
       "ALTER TABLE `RewardRedemption` MODIFY COLUMN `idempotencyKey` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL",
@@ -149,6 +189,8 @@ export async function startIntegrationTestContext(): Promise<TestContext> {
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   async function resetDatabase(): Promise<void> {
+    await prisma.missionProgress.deleteMany();
+    await prisma.mission.deleteMany();
     await prisma.voucherProviderOperation.deleteMany();
     await prisma.voucher.deleteMany();
     await prisma.rewardRedemption.deleteMany();
