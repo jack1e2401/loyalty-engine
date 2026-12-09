@@ -1,0 +1,206 @@
+{
+  "info": {
+    "name": "Loyalty Engine — Phase 6 Rewards & Voucher Engine",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Control Plane (JWT) and Trusted Engine API (API Key) endpoints for Rewards & Voucher Engine."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001" },
+    { "key": "jwtToken", "value": "" },
+    { "key": "apiKey", "value": "" },
+    { "key": "rewardId", "value": "1" },
+    { "key": "redemptionId", "value": "1" },
+    { "key": "voucherId", "value": "1" },
+    { "key": "customerId", "value": "1" },
+    { "key": "voucherCode", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Control Plane — Rewards CRUD",
+      "item": [
+        {
+          "name": "Create Reward (FIXED_AMOUNT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/merchant/loyalty/rewards",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"50k VND Off\",\n  \"description\": \"Valid for orders >= 200k VND\",\n  \"pointCost\": \"500\",\n  \"type\": \"FIXED_AMOUNT\",\n  \"value\": 50000,\n  \"minOrderAmount\": 200000,\n  \"maxDiscountAmount\": null,\n  \"validityDays\": 30,\n  \"stockTotal\": 100,\n  \"providerKey\": \"NATIVE\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Create Reward (PERCENTAGE)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/merchant/loyalty/rewards",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"15% Off (Max 100k)\",\n  \"pointCost\": \"300\",\n  \"type\": \"PERCENTAGE\",\n  \"value\": \"15\",\n  \"minOrderAmount\": 100000,\n  \"maxDiscountAmount\": 100000,\n  \"validityDays\": 14,\n  \"providerKey\": \"NATIVE\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List Rewards",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/loyalty/rewards?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get Reward",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/loyalty/rewards/{{rewardId}}"
+          }
+        },
+        {
+          "name": "Update Reward",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/merchant/loyalty/rewards/{{rewardId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"stockTotal\": 150\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Control Plane — Redemptions & Vouchers",
+      "item": [
+        {
+          "name": "List Redemptions",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/loyalty/redemptions?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Run Provider Recovery Sweep",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/loyalty/redemptions/recovery/run"
+          }
+        },
+        {
+          "name": "List Vouchers",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwtToken}}" }],
+            "url": "{{baseUrl}}/api/merchant/loyalty/vouchers?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Admin Cancel Voucher (Owner Only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwtToken}}" },
+              { "key": "Idempotency-Key", "value": "cancel-voucher-1" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/merchant/loyalty/vouchers/{{voucherId}}/cancel",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Customer support approved cancellation\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Engine API — Catalog, Exchange & POS",
+      "item": [
+        {
+          "name": "List Active Rewards",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }],
+            "url": "{{baseUrl}}/api/engine/v1/rewards"
+          }
+        },
+        {
+          "name": "Exchange Points for Reward",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Api-Key", "value": "{{apiKey}}" },
+              { "key": "Idempotency-Key", "value": "exchange-req-001" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/engine/v1/rewards/{{rewardId}}/redeem",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}}\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Redemption Status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }],
+            "url": "{{baseUrl}}/api/engine/v1/redemptions/{{redemptionId}}"
+          }
+        },
+        {
+          "name": "List Customer Vouchers",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Api-Key", "value": "{{apiKey}}" }],
+            "url": "{{baseUrl}}/api/engine/v1/customers/{{customerId}}/vouchers"
+          }
+        },
+        {
+          "name": "POS Validate Voucher",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Api-Key", "value": "{{apiKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/engine/v1/vouchers/validate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{voucherCode}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POS Redeem Voucher",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Api-Key", "value": "{{apiKey}}" },
+              { "key": "Idempotency-Key", "value": "pos-redeem-ord-001" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/engine/v1/vouchers/redeem",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{voucherCode}}\",\n  \"orderId\": \"ORD-001\"\n}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

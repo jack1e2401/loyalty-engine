@@ -21,6 +21,20 @@ if (!Number.isInteger(seasonResetIntervalMs) || seasonResetIntervalMs < 1_000) {
   throw new Error("SEASON_RESET_INTERVAL_MS must be an integer >= 1000");
 }
 
+const providerRecoveryIntervalMs = Number(process.env.PROVIDER_RECOVERY_INTERVAL_MS ?? 60_000);
+if (!Number.isInteger(providerRecoveryIntervalMs) || providerRecoveryIntervalMs < 1_000) {
+  throw new Error("PROVIDER_RECOVERY_INTERVAL_MS must be an integer >= 1000");
+}
+
+const providerRecoveryBatchSize = Number(process.env.PROVIDER_RECOVERY_BATCH_SIZE ?? 50);
+if (
+  !Number.isInteger(providerRecoveryBatchSize) ||
+  providerRecoveryBatchSize < 1 ||
+  providerRecoveryBatchSize > 500
+) {
+  throw new Error("PROVIDER_RECOVERY_BATCH_SIZE must be an integer between 1 and 500");
+}
+
 const eventSupportedCurrenciesRaw = process.env.EVENT_SUPPORTED_CURRENCIES ?? "VND";
 const eventSupportedCurrencies = Array.from(
   new Set(
@@ -43,6 +57,9 @@ export const env = {
   pointExpiryBatchSize,
   seasonResetSchedulerEnabled: process.env.SEASON_RESET_SCHEDULER_ENABLED !== "false",
   seasonResetIntervalMs,
+  providerRecoverySchedulerEnabled: process.env.PROVIDER_RECOVERY_SCHEDULER_ENABLED !== "false",
+  providerRecoveryIntervalMs,
+  providerRecoveryBatchSize,
   eventSupportedCurrencies: eventSupportedCurrencies.length > 0 ? eventSupportedCurrencies : ["VND"],
 };
 

@@ -247,10 +247,7 @@ export async function earnPoints(
   return runWalletMutation(buildEarnTxParams(input, hooks));
 }
 
-export async function burnPoints(
-  input: BurnPointsInput,
-  hooks?: PointEngineHooks,
-): Promise<PointMutationResult> {
+function buildBurnTxParams(input: BurnPointsInput, hooks?: PointEngineHooks) {
   if (!input.amount.isPositive()) {
     throw new HttpError(400, "INVALID_POINT_AMOUNT");
   }
@@ -263,7 +260,7 @@ export async function burnPoints(
     referenceId: input.referenceId,
   });
 
-  return runWalletMutation({
+  return {
     merchantId: input.merchantId,
     customerId: input.customerId,
     idempotencyKey: input.idempotencyKey,
@@ -271,7 +268,7 @@ export async function burnPoints(
     createWalletIfMissing: false,
     missingWalletError: new HttpError(409, "INSUFFICIENT_POINTS"),
     hooks,
-    execute: (ctx) =>
+    execute: (ctx: WalletMutationContext) =>
       debitWalletFifoInTx(ctx, {
         merchantId: input.merchantId,
         customerId: input.customerId,
@@ -284,7 +281,22 @@ export async function burnPoints(
         actor: input.actor,
         callerMetadata: input.callerMetadata,
       }),
-  });
+  };
+}
+
+export async function burnPointsInTx(
+  tx: Prisma.TransactionClient,
+  input: BurnPointsInput,
+  hooks?: PointEngineHooks,
+): Promise<PointMutationResult> {
+  return executeWalletMutationInTx(tx, buildBurnTxParams(input, hooks));
+}
+
+export async function burnPoints(
+  input: BurnPointsInput,
+  hooks?: PointEngineHooks,
+): Promise<PointMutationResult> {
+  return runWalletMutation(buildBurnTxParams(input, hooks));
 }
 
 export async function adjustPoints(

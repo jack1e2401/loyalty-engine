@@ -4,7 +4,10 @@ import type { PaginationMeta } from "../../../lib/pagination.js";
 
 export type PointOperation = "EARN" | "BURN" | "REVERSE" | "ADJUST" | "EXPIRE";
 
-export const RESERVED_DOMAIN_SOURCES: ReadonlySet<string> = new Set(["EVENT_ENGINE"]);
+export const RESERVED_DOMAIN_SOURCES: ReadonlySet<string> = new Set([
+  "EVENT_ENGINE",
+  "REWARD_ENGINE",
+]);
 
 export interface PointActor {
   type: "API_KEY" | "MERCHANT_USER" | "SYSTEM";

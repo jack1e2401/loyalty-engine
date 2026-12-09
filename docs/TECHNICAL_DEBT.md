@@ -43,3 +43,15 @@ Không đánh đồng deferred với được phép phá dữ liệu. Những ph
 - `LoyaltyTierHistory` is a transition audit (plus every `SEASON_RESET`), not a ledger of every qualification change; `LoyaltyEvent.result.qualification` stores per-order contribution.
 - Season reset runs in one transaction per due program; batching/queueing is deferred.
 
+
+---
+
+# Technical debt — Phase 6 (Rewards & Voucher Engine MVP)
+
+| ID | Deferred item | Trigger for revisit |
+|---|---|---|
+| RWD-TD-01 | Real external / Community voucher provider adapter | When Core Community or 3rd-party voucher provider APIs are integrated |
+| RWD-TD-02 | Member-authenticated JWT endpoints (`/api/member/...`) | Phase 8 (Member Portal & Member JWT authentication) |
+| RWD-TD-03 | Checkout reservation / hold before `POST /vouchers/redeem` | When POS/commerce requires soft-hold during multi-step checkout |
+| RWD-TD-04 | Voucher expiry sweep job (`ISSUED` -> `EXPIRED` status projection) | When reporting/analytics needs materialized `EXPIRED` rows without relying on `expiresAt` checks |
+| RWD-TD-05 | Reward edit audit log table | When compliance requires full historical diff of merchant reward edits |

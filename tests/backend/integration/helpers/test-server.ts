@@ -108,6 +108,15 @@ async function ensureTestSchema(): Promise<void> {
     await alterPool.query(
       "ALTER TABLE `LoyaltyEvent` MODIFY COLUMN `eventId` VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, MODIFY COLUMN `orderId` VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL",
     );
+    await alterPool.query(
+      "ALTER TABLE `RewardRedemption` MODIFY COLUMN `idempotencyKey` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL",
+    );
+    await alterPool.query(
+      "ALTER TABLE `Voucher` MODIFY COLUMN `redeemIdempotencyKey` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL",
+    );
+    await alterPool.query(
+      "ALTER TABLE `VoucherProviderOperation` MODIFY COLUMN `idempotencyKey` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL",
+    );
   } finally {
     await alterPool.end();
   }
@@ -122,6 +131,9 @@ export async function startIntegrationTestContext(): Promise<TestContext> {
   process.env.ADMIN_API_KEY = TEST_ADMIN_KEY;
   process.env.API_KEY_PEPPER = TEST_API_KEY_PEPPER;
   process.env.FRONTEND_ORIGIN = "http://localhost:5173";
+  process.env.POINT_EXPIRY_SCHEDULER_ENABLED = "false";
+  process.env.SEASON_RESET_SCHEDULER_ENABLED = "false";
+  process.env.PROVIDER_RECOVERY_SCHEDULER_ENABLED = "false";
 
   const [{ app }, { prisma }] = await Promise.all([
     import("../../../../apps/backend/src/app.js"),
@@ -137,6 +149,10 @@ export async function startIntegrationTestContext(): Promise<TestContext> {
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   async function resetDatabase(): Promise<void> {
+    await prisma.voucherProviderOperation.deleteMany();
+    await prisma.voucher.deleteMany();
+    await prisma.rewardRedemption.deleteMany();
+    await prisma.reward.deleteMany();
     await prisma.loyaltyTierHistory.deleteMany();
     await prisma.loyaltyEvent.deleteMany();
     await prisma.pointLot.deleteMany();

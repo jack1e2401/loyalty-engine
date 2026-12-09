@@ -340,6 +340,8 @@ export async function reversePointsInTx(
   return executeWalletMutationInTx(tx, buildReverseTxParams(input, hooks, { rejectDomainOwnedOriginal: false }));
 }
 
+export const reversePointLedgerInTx = reversePointsInTx;
+
 export async function reversePoints(
   input: ReversePointsInput,
   hooks?: PointEngineHooks,

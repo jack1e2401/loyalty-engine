@@ -62,9 +62,13 @@ model Merchant {
   apiKeys        MerchantApiKey[]
   customers      Customer[]
   loyaltyProgram LoyaltyProgram?
-  pointWallets   PointWallet[]
-  pointLedgers   PointLedger[]
-  loyaltyEvents  LoyaltyEvent[]
+  pointWallets       PointWallet[]
+  pointLedgers       PointLedger[]
+  loyaltyEvents      LoyaltyEvent[]
+  rewards            Reward[]
+  rewardRedemptions  RewardRedemption[]
+  vouchers           Voucher[]
+  voucherProviderOps VoucherProviderOperation[]
 }
 
 model MerchantApiKey {
@@ -101,6 +105,8 @@ model Customer {
   membership         LoyaltyMembership?
   pointWallet        PointWallet?
   loyaltyEvents      LoyaltyEvent[]
+  rewardRedemptions  RewardRedemption[]
+  vouchers           Voucher[]
 
   @@unique([merchantId, id])
   @@unique([merchantId, externalCustomerId])
@@ -295,8 +301,11 @@ model PointLedger {
   merchant       Merchant        @relation(fields: [merchantId], references: [id], onDelete: Restrict)
   wallet         PointWallet     @relation(fields: [merchantId, walletId], references: [merchantId, id], onDelete: Restrict)
   reversalOf     PointLedger?    @relation("LedgerReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
-  reversedBy     PointLedger?    @relation("LedgerReversal")
-  issuedLot      PointLot?
+  reversedBy               PointLedger?      @relation("LedgerReversal")
+  issuedLot                PointLot?
+  redemptionBurn           RewardRedemption? @relation("RedemptionBurnLedger")
+  redemptionReverse        RewardRedemption? @relation("RedemptionReverseLedger")
+  voucherCancelReverse     Voucher?          @relation("VoucherCancelReverseLedger")
 
   @@unique([merchantId, idempotencyKey])
   @@unique([walletId, id])
@@ -352,4 +361,176 @@ model LoyaltyEvent {
   @@unique([merchantId, eventId])
   @@unique([merchantId, type, orderId])
   @@index([merchantId, customerId])
+}
+
+enum RewardStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum RewardDiscountType {
+  FIXED_AMOUNT
+  PERCENTAGE
+}
+
+enum RewardRedemptionState {
+  PENDING
+  COMPLETED
+  FAILED
+  MANUAL_REVIEW
+}
+
+enum VoucherState {
+  ISSUED
+  USED
+  CANCELLED
+  EXPIRED
+}
+
+enum VoucherProviderOpType {
+  REDEEM
+  CANCEL
+}
+
+enum VoucherProviderOpState {
+  PENDING
+  COMPLETED
+  FAILED
+  MANUAL_REVIEW
+}
+
+model Reward {
+  id                Int                @id @default(autoincrement())
+  merchantId        Int
+  status            RewardStatus       @default(ACTIVE)
+  name              String             @db.VarChar(191)
+  description       String?            @db.Text
+  pointCost         Decimal            @db.Decimal(38, 12)
+  type              RewardDiscountType
+  value             Decimal            @db.Decimal(38, 12)
+  currency          String?            @db.VarChar(3)
+  minOrderAmount    Decimal?           @db.Decimal(38, 12)
+  maxDiscountAmount Decimal?           @db.Decimal(38, 12)
+  validityDays      Int
+  stockTotal        Int?
+  issuedCount       Int                @default(0)
+  providerKey       String             @db.VarChar(64)
+  externalOfferId   String?            @db.VarChar(191)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  merchant          Merchant           @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  redemptions       RewardRedemption[]
+
+  @@unique([merchantId, id])
+  @@index([merchantId, status])
+  @@index([merchantId, providerKey])
+}
+
+model RewardRedemption {
+  id                        Int                   @id @default(autoincrement())
+  merchantId                Int
+  customerId                Int
+  rewardId                  Int
+  idempotencyKey            String                @db.VarChar(255)
+  requestHash               String                @db.Char(64)
+  externalOperationId       String                @unique @db.VarChar(128)
+  state                     RewardRedemptionState
+  providerKey               String                @db.VarChar(64)
+  externalOfferId           String?               @db.VarChar(191)
+  pointCostSnapshot         Decimal               @db.Decimal(38, 12)
+  typeSnapshot              RewardDiscountType
+  valueSnapshot             Decimal               @db.Decimal(38, 12)
+  currencySnapshot          String?               @db.VarChar(3)
+  minOrderAmountSnapshot    Decimal?              @db.Decimal(38, 12)
+  maxDiscountAmountSnapshot Decimal?              @db.Decimal(38, 12)
+  validityDaysSnapshot      Int
+  rewardNameSnapshot        String                @db.VarChar(191)
+  burnLedgerId              Int                   @unique
+  reverseLedgerId           Int?                  @unique
+  attemptCount              Int                   @default(0)
+  leaseUntil                DateTime?
+  lastErrorCode             String?               @db.VarChar(100)
+  lastErrorMessage          String?               @db.VarChar(255)
+  resultMetadata            Json?
+  createdAt                 DateTime              @default(now())
+  updatedAt                 DateTime              @updatedAt
+  completedAt               DateTime?
+  merchant                  Merchant              @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  customer                  Customer              @relation(fields: [merchantId, customerId], references: [merchantId, id], onDelete: Restrict)
+  reward                    Reward                @relation(fields: [merchantId, rewardId], references: [merchantId, id], onDelete: Restrict)
+  burnLedger                PointLedger           @relation("RedemptionBurnLedger", fields: [burnLedgerId], references: [id], onDelete: Restrict)
+  reverseLedger             PointLedger?          @relation("RedemptionReverseLedger", fields: [reverseLedgerId], references: [id], onDelete: Restrict)
+  voucher                   Voucher?
+
+  @@unique([merchantId, idempotencyKey])
+  @@unique([merchantId, id])
+  @@index([merchantId, customerId, createdAt])
+  @@index([state, leaseUntil, updatedAt])
+  @@index([merchantId, rewardId])
+}
+
+model Voucher {
+  id                    Int                        @id @default(autoincrement())
+  redemptionId          Int                        @unique
+  merchantId            Int
+  customerId            Int
+  providerKey           String                     @db.VarChar(64)
+  providerVoucherId     String                     @db.VarChar(128)
+  code                  String                     @db.VarChar(128)
+  state                 VoucherState               @default(ISSUED)
+  type                  RewardDiscountType
+  value                 Decimal                    @db.Decimal(38, 12)
+  currency              String?                    @db.VarChar(3)
+  minOrderAmount        Decimal?                   @db.Decimal(38, 12)
+  maxDiscountAmount     Decimal?                   @db.Decimal(38, 12)
+  issuedAt              DateTime
+  expiresAt             DateTime
+  usedAt                DateTime?
+  orderId               String?                    @db.VarChar(128)
+  redeemIdempotencyKey  String?                    @db.VarChar(255)
+  redeemRequestHash     String?                    @db.Char(64)
+  cancelledAt           DateTime?
+  cancelReason          String?                    @db.VarChar(255)
+  cancelReverseLedgerId Int?                       @unique
+  acceptedMerchantScope Json?
+  createdAt             DateTime                   @default(now())
+  updatedAt             DateTime                   @updatedAt
+  redemption            RewardRedemption           @relation(fields: [merchantId, redemptionId], references: [merchantId, id], onDelete: Restrict)
+  merchant              Merchant                   @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+  customer              Customer                   @relation(fields: [merchantId, customerId], references: [merchantId, id], onDelete: Restrict)
+  cancelReverseLedger   PointLedger?               @relation("VoucherCancelReverseLedger", fields: [cancelReverseLedgerId], references: [id], onDelete: Restrict)
+  providerOperations    VoucherProviderOperation[]
+
+  @@unique([merchantId, redemptionId])
+  @@unique([providerKey, providerVoucherId])
+  @@unique([merchantId, code])
+  @@index([merchantId, customerId, state])
+  @@index([merchantId, state, expiresAt])
+}
+
+model VoucherProviderOperation {
+  id                  Int                    @id @default(autoincrement())
+  voucherId           Int
+  merchantId          Int
+  operationType       VoucherProviderOpType
+  externalOperationId String                 @unique @db.VarChar(128)
+  idempotencyKey      String?                @db.VarChar(255)
+  requestHash         String?                @db.Char(64)
+  orderId             String?                @db.VarChar(128)
+  reason              String?                @db.VarChar(255)
+  state               VoucherProviderOpState @default(PENDING)
+  attemptCount        Int                    @default(0)
+  leaseUntil          DateTime?
+  lastErrorCode       String?                @db.VarChar(100)
+  lastErrorMessage    String?                @db.VarChar(255)
+  resultMetadata      Json?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  completedAt         DateTime?
+  voucher             Voucher                @relation(fields: [voucherId], references: [id], onDelete: Restrict)
+  merchant            Merchant               @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+
+  @@unique([merchantId, voucherId, operationType, idempotencyKey])
+  @@index([voucherId, state])
+  @@index([state, leaseUntil, updatedAt])
 }
